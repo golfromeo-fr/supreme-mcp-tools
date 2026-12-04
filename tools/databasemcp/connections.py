@@ -323,8 +323,16 @@ class ConnectionRegistry:
                     DIALECTS[entry.dialect].commit_tx(entry.tx_handle)
                 else:
                     DIALECTS[entry.dialect].rollback_tx(entry.tx_handle)
-                DIALECTS[entry.dialect].close_tx(entry.handle, entry.tx_handle)
             finally:
+                # F15 (review 2026-12-03): close the dedicated handle even when
+                # commit/rollback raises. Previously close_tx sat inside the try
+                # after commit_tx, so a failed commit skipped it while the
+                # finally cleared tx_handle — the pinned connection leaked until
+                # process exit (the reaper could no longer see it).
+                try:
+                    DIALECTS[entry.dialect].close_tx(entry.handle, entry.tx_handle)
+                except Exception as close_err:
+                    logger.warning(f"[databasemcp] close_tx failed: {close_err}")
                 entry.tx_id = None
                 entry.tx_handle = None
                 entry.tx_opened_at = None
