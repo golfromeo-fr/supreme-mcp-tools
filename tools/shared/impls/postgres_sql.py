@@ -17,6 +17,7 @@ from typing import Any
 from datetime import datetime, timezone
 
 from shared.hashing import text_hash
+from shared.sql_store import lifecycle_fields
 
 logger = logging.getLogger(__name__)
 
@@ -557,7 +558,10 @@ class PostgresSqlStore:
                     for row in batch:
                         yield dict(row) if not isinstance(row, dict) else row
         except Exception as e:
+            # F41 (review 2026-12-03): re-raise so a mid-stream failure aborts the
+            # caller instead of silently yielding a truncated corpus.
             logger.error(f"PG iter_all failed: {_safe_error(e)}")
+            raise
 
     def bulk_upsert(self, rows) -> int:
         """Bulk upsert memory records. Returns count inserted.
@@ -573,7 +577,7 @@ class PostgresSqlStore:
                 text=row.get("text", ""),
                 memory_type=row.get("memory_type", "concept"),
                 source=row.get("source", "agent_action"),
-                tags=row.get("tags", []),
+                tags=row.get("tags") if isinstance(row.get("tags"), list) else [],
                 path=row.get("path"),
                 commit=row.get("commit"),
                 agent_id=row.get("agent_id"),
@@ -581,5 +585,24 @@ class PostgresSqlStore:
                 retention_policy=row.get("retention_policy", "auto-delete"),
                 text_hash_override=row.get("text_hash"),
             )
+            fields = lifecycle_fields(row)
+            if fields:
+                self._restore_lifecycle(row.get("id", ""), fields)
             count += 1
         return count
+
+    _LIFECYCLE_CASTS = {
+        "usage_count": "%s",
+        "created_at": "%s::timestamptz",
+        "last_accessed": "%s::timestamptz",
+    }
+
+    def _restore_lifecycle(self, memory_id: str, fields: dict) -> None:
+        """Write back the exported usage_count / created_at / last_accessed
+        (keys are whitelisted by ``lifecycle_fields`` — safe to interpolate)."""
+        sets = ", ".join(f"{col} = {self._LIFECYCLE_CASTS[col]}" for col in fields)
+        with self._pool.connection() as conn:
+            conn.execute(
+                f"UPDATE memories SET {sets} WHERE id = %s::uuid",
+                tuple(fields.values()) + (str(memory_id),),
+            )

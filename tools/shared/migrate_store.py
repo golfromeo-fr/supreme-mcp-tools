@@ -49,6 +49,47 @@ SCHEMA_VERSION = 1
 _PROGRESS_INTERVAL = 1000  # default progress report interval
 
 
+def _json_default(obj):
+    """json.dumps default for vector payloads (F05, finished in review 2026-12-03).
+
+    qdrant-client returns the sparse part of a named-vector point as a pydantic
+    ``SparseVector`` (and may return numpy arrays). With ``default=str`` those
+    were written as the STRING ``"indices=[0, 5] values=[0.5, 0.25]"`` — so a
+    hybrid/sparse export could not be re-imported (pydantic ValidationError).
+    Emit real JSON structures; anything else still falls back to str().
+    """
+    if hasattr(obj, "model_dump"):                       # pydantic v2
+        try:
+            return obj.model_dump()
+        except Exception:
+            pass
+    if callable(getattr(obj, "dict", None)):             # pydantic v1
+        try:
+            return obj.dict()
+        except Exception:
+            pass
+    if callable(getattr(obj, "tolist", None)):           # numpy
+        try:
+            return obj.tolist()
+        except Exception:
+            pass
+    return str(obj)
+
+
+def _record_has_sparse(rec: dict) -> bool:
+    """Does an exported vector record actually carry a sparse vector?
+
+    Either the top-level sidecar (written when a backend sets
+    ``PointStruct.sparse_vector``) or the ``sparse`` entry of a named-vector
+    dict (how the Qdrant impl streams hybrid / sparse-only collections).
+    """
+    sv = rec.get("sparse_vector")
+    if isinstance(sv, dict) and sv.get("indices"):
+        return True
+    vec = rec.get("vector")
+    return isinstance(vec, dict) and bool(vec.get("sparse"))
+
+
 # ---------------------------------------------------------------------------
 # Backend resolution (R3: delegates to make_*_store public APIs)
 # ---------------------------------------------------------------------------
@@ -147,12 +188,26 @@ def cmd_export(args):
                     # R2: skip __collection_metadata__ — it's in the header
                     if str(point.id) == "__collection_metadata__":
                         continue
+                    # F05 (review 2026-12-03): named-vector collections (hybrid /
+                    # sparse) yield a DICT vector, not a list. The old
+                    # isinstance(list) check exported every such vector as null,
+                    # silently destroying the index on migration. Keep list OR
+                    # dict, and carry the sparse sidecar when the backend sets it.
+                    # Serialize with _json_default: the sparse entry inside that
+                    # dict is a pydantic SparseVector, which default=str turned
+                    # into an unparseable string.
+                    vec = point.vector if isinstance(point.vector, (list, dict)) else None
+                    sparse = None
+                    if getattr(point, "sparse_vector", None) is not None:
+                        sparse = {"indices": list(point.sparse_vector.indices),
+                                  "values": list(point.sparse_vector.values)}
                     f.write(json.dumps({
                         "_vec": coll_name,
                         "id": str(point.id),
-                        "vector": point.vector if isinstance(point.vector, list) else None,
+                        "vector": vec,
+                        "sparse_vector": sparse,
                         "payload": point.payload,
-                    }, default=str) + "\n")
+                    }, default=_json_default) + "\n")
                     vec_count += 1
                     if vec_count % progress_every == 0:
                         logger.info(f"Exported {vec_count} vector records...")
@@ -199,47 +254,53 @@ def cmd_import(args):
 
     # Bulk insert SQL
     if sql_store and sql_store.is_available and sql_rows:
-        count = 0
-        for row in sql_rows:
-            sql_store.upsert_memory(
-                memory_id=row.get("id", ""),
-                text=row.get("text", ""),
-                memory_type=row.get("memory_type", "concept"),
-                source=row.get("source", "agent_action"),
-                tags=row.get("tags", []) if isinstance(row.get("tags"), list) else [],
-                path=row.get("path"),
-                commit=row.get("commit"),
-                agent_id=row.get("agent_id"),
-                sensitivity=row.get("sensitivity", "low"),
-                retention_policy=row.get("retention_policy", "auto-delete"),
-            )
-            count += 1
-            if count % progress_every == 0:
-                logger.info(f"Imported {count} SQL records...")
+        # F19 (review 2026-12-03): use bulk_upsert, which preserves the exported
+        # text_hash (owner-mixed E3 dedup keys). The old per-row upsert_memory
+        # loop recomputed the hash from text alone, collapsing multi-user rows
+        # and breaking dedup on every later re-store.
+        count = sql_store.bulk_upsert(sql_rows)
         logger.info(f"SQL import complete: {count} records")
 
     # Bulk insert vectors
     if vector_store:
-        from shared.store_models import PointStruct
+        from shared.store_models import PointStruct, SparseVector
         for coll_name, points in vec_points.items():
             meta = collection_metas.get(coll_name, {})
+            # N4 (review 2026-12-03): shape the destination from the data in the
+            # backup, not from the source's meta. Turso/PG report has_sparse for
+            # their FTS text lane but export plain dense lists; a Qdrant
+            # destination built as named vectors then rejected EVERY point
+            # ("Unnamed vectors are not allowed when a collection has named
+            # vectors") and the import aborted — the documented escape hatch
+            # `pipe --from turso+turso --to postgres+qdrant`. An empty
+            # collection has no data to go on, so its meta still decides.
+            has_sparse = meta.get("has_sparse", False)
+            if points and not any(_record_has_sparse(p) for p in points):
+                has_sparse = False
             vector_store.ensure_collection(
                 coll_name,
                 dense_dim=meta.get("dim"),
-                sparse=meta.get("has_sparse", False),
+                sparse=has_sparse,
                 distance=meta.get("distance", "Cosine"),
             )
             structs = []
             for p in points:
                 vec = p.get("vector")
-                if vec and isinstance(vec, str):
+                if isinstance(vec, str):
                     try:
                         vec = [float(x) for x in vec.strip("[]").split(",")]
                     except Exception:
                         vec = []
+                # F05: a dict vector (named dense / hybrid) passes through intact;
+                # only None falls back to []. Reconstruct the sparse sidecar.
+                sparse = None
+                sv = p.get("sparse_vector")
+                if isinstance(sv, dict) and sv.get("indices") is not None:
+                    sparse = SparseVector(indices=sv["indices"], values=sv["values"])
                 structs.append(PointStruct(
                     id=p["id"],
-                    vector=vec or [],
+                    vector=vec if vec is not None else [],
+                    sparse_vector=sparse,
                     payload=p.get("payload"),
                 ))
             count = vector_store.bulk_upsert(coll_name, structs)
@@ -291,8 +352,37 @@ def cmd_verify(args):
                 issues.append(
                     f"Vector '{coll}': point count {li.points_count} vs {ri.points_count}"
                 )
-            else:
-                logger.info(f"Vector '{coll}': {li.points_count} points match")
+                continue
+            # F05 (review 2026-12-03): count parity alone false-PASSed when every
+            # vector was dropped on import (stored as []). Compare id sets AND
+            # the number of points that actually carry a vector.
+            def _scan(store):
+                ids, nonempty = set(), 0
+                for pt in store.iter_all(coll, with_vectors=True):
+                    if str(pt.id) == "__collection_metadata__":
+                        continue
+                    ids.add(str(pt.id))
+                    v = pt.vector
+                    if getattr(pt, "sparse_vector", None) is not None:
+                        nonempty += 1
+                    elif isinstance(v, list) and v:
+                        nonempty += 1
+                    elif isinstance(v, dict) and any(
+                        (len(x) > 0 if isinstance(x, list) else bool(x))
+                        for x in v.values()
+                    ):
+                        nonempty += 1
+                return ids, nonempty
+            lids, lne = _scan(left_vec)
+            rids, rne = _scan(right_vec)
+            if lids != rids:
+                issues.append(f"Vector '{coll}': id sets differ ({len(lids ^ rids)} ids)")
+            if lne != rne:
+                issues.append(
+                    f"Vector '{coll}': non-empty vector count {lne} vs {rne} (vectors dropped?)"
+                )
+            if lids == rids and lne == rne:
+                logger.info(f"Vector '{coll}': {len(lids)} points + vectors match")
 
     if issues:
         print("VERIFICATION FAILED:")

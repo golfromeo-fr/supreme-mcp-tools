@@ -177,7 +177,9 @@ def normalize_keyword_rows(rows: list[dict]) -> dict[str, float]:
     """
     if not rows:
         return {}
-    scores = [float(r.get("sim_score") or 0.0) for r in rows]
+    # F42 (review 2026-12-03): accept sim_score (PG) or similarity (Turso alias)
+    # so a backend emitting either key is scored, not silently zeroed.
+    scores = [float(r.get("sim_score", r.get("similarity", 0.0)) or 0.0) for r in rows]
     lo, hi = min(scores), max(scores)
     if 0.0 <= lo and hi <= 1.0 and hi > 0.0:
         return {str(r.get("id")): s for r, s in zip(rows, scores)}

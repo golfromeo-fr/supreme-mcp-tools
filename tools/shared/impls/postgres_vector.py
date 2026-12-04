@@ -208,7 +208,12 @@ class PostgresVectorStore:
         collection = _s(collection)
         vec_str = _serialize_vector(vec)
         where, params = _filter_to_sql(filter)
-        where_clause = f"WHERE {where}" if where else ""
+        # F25 (review 2026-12-03): skip vectorless rows, mirroring turso's
+        # vec_present guard. The column is fixed-dim vector(dim), so only NULL is
+        # possible here — do NOT compare against '[]'::vector (0-dim), which would
+        # itself raise a dimension-mismatch error on every query.
+        vec_present = "embedding IS NOT NULL"
+        where_clause = f"WHERE {vec_present}" + (f" AND ({where})" if where else "")
         # Placeholder order is textual: similarity-vec, [filter...], order-vec,
         # limit. (Review 2026-10-24 S2: the old list dropped the filter params
         # after LIMIT and carried a 4th placeholder the list never bound —
@@ -348,6 +353,18 @@ class PostgresVectorStore:
     def get_collection(self, name: str) -> CollectionInfo:
         name = _s(name)
         with self._pool.connection() as conn:
+            # F18 (review 2026-12-03): match the qdrant/turso "doesn't exist"
+            # STRING CONTRACT. Querying vec_{name} directly let psycopg raise
+            # UndefinedTable ("relation ... does not exist"), which ragmcp's
+            # auto-create path (matches "doesn't exist"/"Not found") did not
+            # recognise — so index_code could not create a new collection on
+            # PG-vector combos. Probe existence first and raise the contract
+            # ValueError.
+            exists = conn.execute(
+                "SELECT to_regclass(%s) IS NOT NULL AS ok", (f"vec_{name}",)
+            ).fetchone()
+            if not exists or not exists["ok"]:
+                raise ValueError(f"Collection '{name}' doesn't exist")
             count_row = conn.execute(f"SELECT COUNT(*) AS c FROM vec_{name}").fetchone()
             dim_row = conn.execute(
                 f"SELECT vector_dims(embedding) AS d FROM vec_{name} WHERE embedding IS NOT NULL LIMIT 1"
