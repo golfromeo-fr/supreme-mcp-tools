@@ -274,7 +274,18 @@ class PortManager:
     
     def get_manual_port(self, name: str, port_type: str = PortType.MCP) -> int | None:
         """Return the configured manual port for a service, if any."""
-        return self._get_manual_ports_for_type(port_type).get(name)
+        ports = self._get_manual_ports_for_type(port_type)
+        if name in ports:
+            return ports[name]
+        # F16 (review 2026-12-03): mgmt callers request "<tool>_mgmt" but
+        # ports.json pins bare tool names (webmcp: 8101, ...). Without this
+        # fallback every mgmt pin was ignored and mgmt ports auto-allocated in
+        # discovery order, drifting run to run. Honor the bare-name pin too —
+        # MANAGEMENT lookups only, so an MCP lookup never borrows another
+        # type's pin (allocate_port must route through here, see F16 test).
+        if name.endswith("_mgmt") and port_type == PortType.MANAGEMENT:
+            return ports.get(name[: -len("_mgmt")])
+        return None
 
     def _run_wait(self, coro):
         """Run a bounded wait coroutine WITHOUT stalling a running event loop.
@@ -363,8 +374,11 @@ class PortManager:
         
         # Try manual port assignment
         if port is None and self.mode == "manual":
-            if name in manual_ports:
-                manual_port = manual_ports[name]
+            # F16 (review 2026-12-03): resolve through get_manual_port so the
+            # "<tool>_mgmt" request falls back to the bare-name pin in ports.json.
+            # (Reading manual_ports[name] directly ignored every mgmt pin.)
+            manual_port = self.get_manual_port(name, port_type)
+            if manual_port is not None:
                 if not self._is_port_available(manual_port, port_type):
                     logger.warning(
                         f"Manual port {manual_port} for {name} is busy — retrying for up to "

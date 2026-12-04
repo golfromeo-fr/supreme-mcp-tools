@@ -526,6 +526,11 @@ class DistributedExtensionRegistry:
                 cached_tool = await self.cache.get(f"extensions:{tool}")
                 if cached_tool:
                     result[tool] = cached_tool
+            except Exception as e:
+                # U02 (review 2026-12-03): a down or 401-ing tool must not turn
+                # the whole extensions listing into a 500 — skip that tool.
+                logger.warning(
+                    f"extensions fetch failed for {tool}: {type(e).__name__}: {e}")
         
         await self.cache.set(cache_key, result, ttl=60)
         return result

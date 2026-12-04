@@ -404,6 +404,8 @@ async def start_servers(
         for tool_name in allocated_tools:
             try:
                 port_manager.release_port(tool_name)
+                # U01: release the mgmt reservation too, else it leaks.
+                port_manager.release_port(f"{tool_name}_mgmt")
                 logging.debug(f"Released port for {tool_name} after startup failure")
             except Exception as e:
                 logging.warning(f"Failed to release port for {tool_name}: {e}")
@@ -414,6 +416,8 @@ async def start_servers(
         for tool_name in failed_startups:
             try:
                 port_manager.release_port(tool_name)
+                # U01: release the mgmt reservation too, else it leaks.
+                port_manager.release_port(f"{tool_name}_mgmt")
                 logging.debug(f"Released port for failed tool {tool_name}")
             except Exception as e:
                 logging.warning(f"Failed to release port for {tool_name}: {e}")
@@ -576,7 +580,11 @@ async def start_metrics_server(shutdown_event: asyncio.Event) -> None:
             host="127.0.0.1",
             port=port,
             log_level="info",
-            access_log=False
+            access_log=False,
+            # F17 (review 2026-12-03): bound the graceful drain like the other
+            # servers. Without it a slow connection on the metrics port blocks
+            # shutdown before any tool port is released (C7 restart-race class).
+            timeout_graceful_shutdown=5
         )
         
         server = uvicorn.Server(config)
@@ -675,7 +683,10 @@ async def start_management_api_server(
             host=DEFAULT_HOST,
             port=port,
             log_level="info",
-            access_log=os.environ.get("MCP_HEALTH_CHECK_LOGS", "enable") != "disable"
+            access_log=os.environ.get("MCP_HEALTH_CHECK_LOGS", "enable") != "disable",
+            # F17: bound the central API drain so a slow connection cannot hold
+            # every tool port past the next launcher's retry window.
+            timeout_graceful_shutdown=5
         )
         
         server = uvicorn.Server(config)

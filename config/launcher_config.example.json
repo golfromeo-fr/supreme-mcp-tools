@@ -24,8 +24,8 @@
       }
     },
     "security": {
+      "_comment7d": "NOT IMPLEMENTED (F36, review 2026-12-03): no code reads apiKeyAuth or rateLimiting — toggling them has NO effect. Management auth is actually controlled by MCP_MANAGEMENT_API_KEY (8200) and the per-tool auth.api_key; there is no rate limiter wired in. Kept for shape compatibility only.",
       "apiKeyAuth": false,
-      "_comment7d": "Enable API key authentication for management endpoints",
       "rateLimiting": {
         "enabled": false,
         "requestsPerMinute": 60

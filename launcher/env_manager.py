@@ -345,6 +345,14 @@ def _validate_env_value(var_name: str, value: str, schema: dict[str, Any]) -> No
             raise ValueError(f"{var_name} must be 'true' or 'false', got: {value!r}")
 
 
+def _reject_newlines(var_name: str, value: str) -> None:
+    """F43 (review 2026-12-03): a CR/LF in the value (or name) would inject
+    arbitrary extra lines into .env, parsed by dotenv at the next boot.
+    Rejected rather than written."""
+    if any(ch in var_name for ch in "\r\n") or any(ch in value for ch in "\r\n"):
+        raise ValueError("env variable name/value must not contain newline characters")
+
+
 def set_env_value(var_name: str, value: str, persist: bool = True) -> bool:
     """
     Set an environment variable both in memory and optionally in .env file.
@@ -366,6 +374,11 @@ def set_env_value(var_name: str, value: str, persist: bool = True) -> bool:
     schema = _find_var_schema(var_name)
     if schema:
         _validate_env_value(var_name, value, schema)
+    # Before the FIRST side effect: the runtime env and the cluster mirror
+    # are written below, so a rejection raised in _update_env_file came too
+    # late — the API answered 400 while the value was already live here and
+    # mirrored to every node.
+    _reject_newlines(var_name, value)
 
     # Update runtime environment immediately
     os.environ[var_name] = value
@@ -456,6 +469,10 @@ def _update_env_file(var_name: str, value: str, env_path: Path) -> None:
         value: New value
         env_path: Path to .env file
     """
+    # F43 (review 2026-12-03): a CR/LF in the value (or name) would inject
+    # arbitrary extra lines into .env, parsed by dotenv at the next boot. Reject
+    # newline characters rather than writing a multi-line injection.
+    _reject_newlines(var_name, value)
     # Create file if it doesn't exist
     if not env_path.exists():
         env_path.parent.mkdir(parents=True, exist_ok=True)
@@ -695,10 +712,12 @@ def restore_missing_env_vars(snapshot: dict, env_path: Path | None = None,
     node's .env. Existing variables (set in the file OR the environment)
     are never modified — this node keeps its own identity/bootstrap values.
 
-    Returns a report {added: [...], kept: [...], skipped_present_env: [...]}.
+    Returns a report {added: [...], kept: [...], skipped_present_env: [...],
+    rejected: [...]}.
     apply=False dry-runs (report only)."""
     path = env_path or find_env_file()
-    report: dict[str, list[str]] = {"added": [], "kept": [], "skipped_present_env": []}
+    report: dict[str, list[str]] = {"added": [], "kept": [], "skipped_present_env": [],
+                                    "rejected": []}
 
     for var_name, value in sorted((snapshot.get("env") or {}).items()):
         if os.environ.get(var_name):
@@ -710,12 +729,19 @@ def restore_missing_env_vars(snapshot: dict, env_path: Path | None = None,
                    for line in content.splitlines()):
                 report["kept"].append(var_name)
                 continue
-        report["added"].append(var_name)
         if apply:
             # (find_env_file() always returns a Path — the `or Path(".env")`
             # branch was dead; L3 review 2026-10-24.)
-            _update_env_file(var_name, value,
-                             path if path is not None else find_env_file())
+            try:
+                _update_env_file(var_name, value,
+                                 path if path is not None else find_env_file())
+            except ValueError as e:
+                # one malformed snapshot entry must not abort the variables
+                # after it, nor be reported as added
+                logger.warning(f"snapshot env {var_name} rejected: {e}")
+                report["rejected"].append(var_name)
+                continue
+        report["added"].append(var_name)
 
     report["auth_note"] = (
         "Auth sections in the snapshot are per-tool config.json bootstrap "

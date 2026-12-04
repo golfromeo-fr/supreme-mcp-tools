@@ -439,12 +439,15 @@ class ManagementServer:
         
         @self.app.get("/health")
         async def health_check():
-            """Health check endpoint."""
+            """Health check endpoint (unauthenticated — probers only).
+
+            F35 (review 2026-12-03): status + count only. The full tool
+            enumeration (names, MCP ports, mgmt URLs) was info disclosure on an
+            open route; the detailed list lives behind auth at GET /api/tools."""
             tools = await self.service_registry.list_tools()
             return {
                 "status": "healthy",
                 "tools_count": len(tools),
-                "tools": tools
             }
 
         @self.app.get("/api/logs")
@@ -820,7 +823,12 @@ class ManagementServer:
                                                request: UserPresetsRequest,
                                                _: bool = Depends(self._verify_api_key)):
             """E3.5: set the databasemcp presets granted to a user."""
-            users_store.set_db_presets(username, request.presets)
+            # F37 (review 2026-12-03): unknown user raises ValueError — map to
+            # 400 like the sibling user routes, not an unhandled 500.
+            try:
+                users_store.set_db_presets(username, request.presets)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
             return {"ok": True, "username": username, "db_presets": request.presets}
 
         @self.app.put("/api/users/{username}/rag-collections")
@@ -828,7 +836,11 @@ class ManagementServer:
                                                     request: UserCollectionsRequest,
                                                     _: bool = Depends(self._verify_api_key)):
             """E3.5: set the ragmcp collections granted to a user."""
-            users_store.set_rag_collections(username, request.collections)
+            # F37: unknown user raises ValueError — map to 400, not 500.
+            try:
+                users_store.set_rag_collections(username, request.collections)
+            except ValueError as e:
+                raise HTTPException(status_code=400, detail=str(e))
             return {"ok": True, "username": username, "rag_collections": request.collections}
 
         @self.app.post("/api/disabled-tools/{server_name}/{tool_name}/enable")
@@ -1073,7 +1085,17 @@ class ManagementServer:
 
             from tools.shared.atomic_io import atomic_write_json
 
-            atomic_write_json(config_path, config)
+            # F38 (review 2026-12-03): a read-only bundle mount makes the write
+            # raise OSError — map to 409 like put_tool_config, not an unhandled
+            # 500.
+            try:
+                atomic_write_json(config_path, config)
+            except OSError as e:
+                raise HTTPException(
+                    status_code=409,
+                    detail=(f"config path is not writable ({e.strerror}) — edit the "
+                            "bundle and re-run startcluster, or remount the "
+                            "config read-write"))
 
             # M4: mirror to the shared state — every node adopts at boot
             shared_state_updated = True  # non-db mode: nothing shared pending

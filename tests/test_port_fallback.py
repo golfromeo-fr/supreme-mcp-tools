@@ -74,5 +74,35 @@ class TestPinnedMgmtFallback(unittest.TestCase):
             holder.stop()
 
 
+class TestMgmtPinNameFallback(unittest.TestCase):
+    """F16 (review 2026-12-03): both entry points request "<tool>_mgmt" while
+    ports.json pins the BARE tool name (webmcp: 8101, ...). allocate_port used to
+    read the pin dict directly, so every mgmt pin was ignored and mgmt ports
+    drifted run to run. (A first fix patched only get_manual_port — which
+    allocate_port never called — so this test exercises allocate_port itself.)"""
+
+    def _config(self):
+        return {
+            "ranges": {"mcp": [9000, 9099], "mgmt": [9100, 9199], "system": [9200, 9299]},
+            "reserved": {"central_management": 9200},
+            "assignments": {"mcp": {"probe": 9010},
+                            "mgmt": {"probe": 9110, "databasemcp_mgmt": 9130}},
+        }
+
+    def test_allocate_honors_bare_name_pin_for_mgmt_suffix(self):
+        pm = PortManager(ports_config=self._config(), mode="manual")
+        self.assertEqual(pm.allocate_port("probe_mgmt", "mgmt"), 9110)
+
+    def test_allocate_still_honors_exact_mgmt_key(self):
+        pm = PortManager(ports_config=self._config(), mode="manual")
+        self.assertEqual(pm.allocate_port("databasemcp_mgmt", "mgmt"), 9130)
+
+    def test_mcp_lookup_unchanged_by_the_fallback(self):
+        pm = PortManager(ports_config=self._config(), mode="manual")
+        self.assertEqual(pm.get_manual_port("probe", "mcp"), 9010)
+        # no bare-name fallback outside the mgmt suffix
+        self.assertIsNone(pm.get_manual_port("probe_mgmt", "mcp"))
+
+
 if __name__ == "__main__":
     unittest.main()
