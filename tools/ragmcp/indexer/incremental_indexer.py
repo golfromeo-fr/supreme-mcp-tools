@@ -126,6 +126,15 @@ else:
 # Chunking configuration
 CHUNK_SIZE = int(os.getenv('CHUNK_SIZE', '300'))
 CHUNK_OVERLAP = int(os.getenv('CHUNK_OVERLAP', '50'))
+# F34 (review 2026-12-03): the chunk loop advances by CHUNK_SIZE - CHUNK_OVERLAP;
+# if that is <= 0 (misconfigured env) start_line never advances → infinite loop.
+# Fail fast at import instead of hanging the indexer.
+if CHUNK_SIZE <= CHUNK_OVERLAP:
+    raise ValueError(
+        f"CHUNK_SIZE ({CHUNK_SIZE}) must be greater than CHUNK_OVERLAP "
+        f"({CHUNK_OVERLAP}) — the chunk window would never advance")
+if CHUNK_SIZE <= 0 or CHUNK_OVERLAP < 0:
+    raise ValueError("CHUNK_SIZE must be > 0 and CHUNK_OVERLAP >= 0")
 USE_SMART_CHUNKING = os.getenv('USE_SMART_CHUNKING', 'true').lower() in ('true', '1', 'yes')
 
 # Sparse vector configuration
@@ -754,6 +763,19 @@ async def index_file(file_path: Path, workspace_root: Path, collection_name: str
                     }
                 ))
 
+        # F23 (review 2026-12-03): delete this file's previous chunks before
+        # re-upserting. Point ids are md5(f"{rel}:{i}"); a file that shrinks
+        # (10→5 chunks) otherwise leaves trailing chunks 5-9 searchable with
+        # stale line ranges. Delete by absolute filePath (the stored payload key).
+        try:
+            vector_store.delete(
+                collection_name,
+                filter=Filter(must=[FieldCondition(
+                    key='filePath', match=MatchValue(value=str(file_path)))]),
+            )
+        except Exception as del_e:
+            logger.debug(f"pre-upsert delete for {rel_path} skipped: {del_e}")
+
         # Upsert to vector store
         vector_store.upsert(collection_name, points)
 
@@ -769,7 +791,8 @@ async def index_file(file_path: Path, workspace_root: Path, collection_name: str
 
 
 def remove_stale_files(stale_files: list[str], collection_name: str,
-                      vector_store, metadata_store: MetadataStore):
+                      vector_store, metadata_store: MetadataStore,
+                      workspace_root: Path | None = None):
     """Remove stale files from the vector store."""
     if not stale_files:
         return
@@ -782,13 +805,18 @@ def remove_stale_files(stale_files: list[str], collection_name: str,
             # filePath — the old MatchText was a substring/full-text match, so
             # removing stale 'b/utils.py' also deleted 'a/b/utils.py' chunks
             # (review 2026-10-24, R2).
+            # F12 (review 2026-12-03): points store the ABSOLUTE filePath
+            # (str(file_path) at index time), but stale_files holds paths
+            # RELATIVE to the workspace. Matching the relative string never hit,
+            # so stale chunks lived forever. Reconstruct the absolute path.
+            abs_path = str(workspace_root / rel_path) if workspace_root else rel_path
             vector_store.delete(
                 collection_name,
                 filter=Filter(
                     must=[
                         FieldCondition(
                             key='filePath',
-                            match=MatchValue(value=rel_path)
+                            match=MatchValue(value=abs_path)
                         )
                     ]
                 )
@@ -1050,7 +1078,8 @@ def main():
 
     # Remove stale files
     if categories['stale']:
-        remove_stale_files(categories['stale'], args.collection, vector_store, metadata_store)
+        remove_stale_files(categories['stale'], args.collection, vector_store,
+                           metadata_store, workspace_root=workspace_path)
         logger.info("")
 
     # Save metadata

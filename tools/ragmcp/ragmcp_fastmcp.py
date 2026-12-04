@@ -71,7 +71,10 @@ SCRIPT_DIR = Path(__file__).parent.absolute()
 LOG_FILE = SCRIPT_DIR / "ragmcp.log"
 
 logging.basicConfig(
-    level=logging.DEBUG,
+    # U09 (review 2026-12-03): INFO, not DEBUG. basicConfig configures the ROOT
+    # logger once per process; forcing DEBUG here put the WHOLE multi-tool
+    # launcher at DEBUG whenever ragmcp imported first. Use --debug for verbose.
+    level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
         logging.FileHandler(LOG_FILE, mode='a'),
@@ -1028,7 +1031,8 @@ async def search(
         return f"Error: Unknown mode '{mode}'. Use: auto, dense, sparse, hybrid"
 
 
-async def _embed_query(query: str, preset: dict | None = None) -> list[float]:
+async def _embed_query(query: str, preset: dict | None = None,
+                       collection_name: str | None = None) -> list[float]:
     """Embed one query string.
 
     preset ({'provider','model',...}) selects the embedder explicitly (P2
@@ -1107,7 +1111,10 @@ async def _embed_query(query: str, preset: dict | None = None) -> list[float]:
         # model differs (e.g. bge-m3 server, bge-base index). Azure model
         # names are ignored here — this branch only embeds locally.
         query_model = (preset or {}).get('model') or LOCAL_EMBEDDING_MODEL
-        if not (preset or {}).get('model'):
+        # F13 (review 2026-12-03): collection_name used to be an unbound global
+        # here — the retrieve raised NameError, swallowed below, so the
+        # recorded-model preference silently never fired. It is now a parameter.
+        if collection_name and not (preset or {}).get('model'):
             try:
                 meta_points = vector_store.retrieve(collection_name, ids=["__collection_metadata__"])
                 if meta_points:
@@ -1171,7 +1178,7 @@ async def _do_dense_search(query: str, limit: int, collection_name: str,
     Returns list of dicts: {id, score, payload}.
     Raises on error (caller handles).
     """
-    query_vector = await _embed_query(query)
+    query_vector = await _embed_query(query, collection_name=collection_name)
 
     validation = validate_search_request(collection_name, query_vector)
     if not validation.get('valid', True) and 'error' in validation:
@@ -1378,7 +1385,7 @@ async def _search_lanes(query: str, limit: int, base: str, lane_collections: lis
             if cmode in ("dense", "hybrid"):
                 fp = lane_fingerprint(preset['provider'], preset['model'], preset['dimensions'])
                 if fp not in embed_cache:
-                    embed_cache[fp] = await _embed_query(query, preset)
+                    embed_cache[fp] = await _embed_query(query, preset, collection_name=coll)
                 qv = embed_cache[fp]
                 validation = validate_search_request(coll, qv)
                 if validation.get('valid') is False:
