@@ -21,6 +21,7 @@ This module contains the main MCP tools for:
 All tools use the FastMCP instance and utilities from memory_core.
 """
 
+import asyncio
 import json
 import logging
 import os
@@ -100,6 +101,29 @@ def _memory_caller() -> tuple[str | None, bool, bool]:
     from tools.shared.identity import resolve_role
 
     return entry.get("client_id"), resolve_role(entry, user_store) == "admin", True
+
+
+def _owner_visible(payload: dict) -> bool:
+    """F10 (review 2026-12-03): E3.5 owner scoping for single-memory reads/writes.
+    Mirrors memory_graph._edge_visible (duplicated here to avoid a circular
+    import): admins and mono see everything; a scoped non-admin sees only their
+    own (legacy ownerless records belong to admin)."""
+    caller, is_admin, scoped = _memory_caller()
+    if not scoped or is_admin:
+        return True
+    owner = payload.get("owner")
+    return owner is None or owner == "" or owner == caller
+
+
+def _require_admin(action: str) -> str | None:
+    """F10 (review 2026-12-03): cross-owner maintenance (decay/merge/reindex)
+    affects EVERY user's memories, so it is admin-only in multi mode. Returns an
+    error string for a scoped non-admin, else None (mono / admin proceed)."""
+    _caller, is_admin, scoped = _memory_caller()
+    if scoped and not is_admin:
+        return f"Error: {action} is admin-only (it affects every user's memories)."
+    return None
+
 
 # For FEF V3 extensions
 try:
@@ -274,21 +298,15 @@ async def upsertMemory(
     # tool parameter (verified 2026-10-07); if added, the hash must switch to
     # the effective owner. Legacy records (no owner) are treated as
     # admin-owned. This block was previously duplicated back-to-back.
-    _owner_client_id = None
-    try:
-        from fastmcp.server.dependencies import get_http_request
-        from tools.shared.identity import resolve_identity
-
-        auth_verifier = getattr(mcp, "auth", None)
-        if auth_verifier is not None and hasattr(auth_verifier, "tokens"):
-            ident = resolve_identity(
-                get_http_request(), lambda: auth_verifier.tokens()
-            )
-            if ident is not None:
-                _owner_client_id = ident[0]
-                payload["owner"] = ident[0]
-    except Exception:
-        pass  # mono mode / non-HTTP scope: no owner concept
+    # U11 (review 2026-12-03): use the ONE shared resolver (_memory_caller)
+    # instead of a duplicated try/except:pass block. The old block failed OPEN
+    # (no owner) when identity resolution raised in multi mode, writing an
+    # unowned, admin-visible memory the author could not read back. _memory_caller
+    # fails CLOSED ("unknown" namespace) under the user-store verifier and stays
+    # unscoped in mono — consistent with query/delete scoping.
+    _owner_client_id, _owner_is_admin, _owner_scoped = _memory_caller()
+    if _owner_scoped and _owner_client_id:
+        payload["owner"] = _owner_client_id
     # M1 (review 2026-10-24): with a SQL store, run its dedup FIRST and use
     # the resolved id everywhere (artifact key + vector point). The old order
     # — vector write, then SQL dedup, then remap — left a fresh duplicate
@@ -354,6 +372,15 @@ async def upsertMemory(
         merged = dict(old_payload)
         for k in ("artifact_key", "text_size_bytes"):
             merged.pop(k, None)
+        # F03 (review 2026-12-03): small→big update offloads text to the
+        # ArtifactStore (_store_large_text pops "text" from the fresh payload).
+        # The merge starts from old_payload, which still carries the OLD inline
+        # "text"; without this pop the stale text survives next to the new
+        # artifact_key and _rehydrate_payload_text short-circuits on it, serving
+        # the previous content forever. Drop it whenever the fresh payload
+        # offloaded (artifact_key set).
+        if artifact_key:
+            merged.pop("text", None)
         for k, v in payload.items():
             if k not in preserved:
                 merged[k] = v
@@ -614,6 +641,10 @@ async def getMemory(memory_id: str) -> str:
             return f"Memory not found: {memory_id}"
 
         payload = results[0].payload
+        # F10: owner scoping — a scoped non-admin may only read their own memory
+        # (was unscoped: any caller could read any memory by id in multi mode).
+        if not _owner_visible(payload):
+            return f"Memory not found: {memory_id}"
         payload["id"] = str(results[0].id)
 
         # Artifact-backed payloads: fetch the full text (falls back to the
@@ -893,13 +924,16 @@ async def decayOrExpire(
     """
     if not vector_store:
         return "Error: Qdrant client not initialized"
+    gate = _require_admin("decayOrExpire")
+    if gate:
+        return gate
 
     try:
         now = datetime.now(timezone.utc)
         cutoff = now - timedelta(days=ttl_days)
 
         # Get all points
-        all_points = scroll_all(COLLECTION_NAME)
+        all_points = await asyncio.to_thread(scroll_all, COLLECTION_NAME)
 
         # --- P4 guards ----------------------------------------------------
         params_fp = params_fingerprint(ttl_days=ttl_days, min_usage_count=min_usage_count)
@@ -980,7 +1014,19 @@ async def decayOrExpire(
                     COLLECTION_NAME,
                     ids=to_delete,
                 )
-            pg_deleted = sql_store.decay_memories(ttl_days, min_usage_count) if sql_store.is_available else 0
+            # F11 (review 2026-12-03): delete SQL rows by the SAME id list the
+            # vector lane chose. The old sql_store.decay_memories() used a
+            # divergent predicate — `usage_count < min_usage_count` is never true
+            # at the default 0 — so it deleted 0 SQL rows while N vector points
+            # went, orphaning metadata. Deleting by id guarantees parity.
+            pg_deleted = 0
+            if sql_store.is_available:
+                for mid in to_delete:
+                    try:
+                        if sql_store.delete_memory(mid):
+                            pg_deleted += 1
+                    except Exception as de:
+                        logger.warning(f"SQL decay delete failed for {mid}: {de}")
             survivors = [p for p in all_points if str(p.id) not in set(to_delete)]
             save_state(current_fingerprint(survivors), len(survivors), params_fp)
             return f"Deleted {len(to_delete)} expired from Qdrant, {pg_deleted} from SQL backend"
@@ -1034,6 +1080,10 @@ async def attachProvenance(
         )
 
         if not results:
+            return f"Memory not found: {memory_id}"
+
+        # F10: owner scoping before mutating another user's memory provenance.
+        if not _owner_visible(results[0].payload):
             return f"Memory not found: {memory_id}"
 
         current_provenance = results[0].payload.get("provenance", {})
@@ -1109,7 +1159,7 @@ async def getMemoryMetrics() -> str:
         total = info.points_count
 
         # Scroll for payload stats
-        all_points = scroll_all(COLLECTION_NAME)
+        all_points = await asyncio.to_thread(scroll_all, COLLECTION_NAME)
 
         by_type = {}
         by_agent = {}
@@ -1274,6 +1324,9 @@ async def reindexMemory(
     """
     if not vector_store:
         return "Error: Qdrant client not initialized"
+    gate = _require_admin("reindexMemory")
+    if gate:
+        return gate
 
     try:
         import asyncio
@@ -1296,7 +1349,7 @@ async def reindexMemory(
             )
 
         # Get all points
-        all_points = scroll_all(COLLECTION_NAME)
+        all_points = await asyncio.to_thread(scroll_all, COLLECTION_NAME)
 
         total = len(all_points)
         logger.info(f"Reindexing {total} memories with {new_model}")
@@ -1374,6 +1427,9 @@ async def auditTrail(
             return f"Memory not found: {memory_id}"
 
         payload = results[0].payload
+        # F10: owner scoping — don't expose another user's memory audit trail.
+        if not _owner_visible(payload):
+            return f"Memory not found: {memory_id}"
 
         output = f"""Audit Trail for Memory: {memory_id}
 ========================================
@@ -1439,6 +1495,9 @@ async def mergeDuplicates(
     """
     if not vector_store:
         return "Error: Qdrant client not initialized"
+    gate = _require_admin("mergeDuplicates")
+    if gate:
+        return gate
 
     try:
         from collections import defaultdict

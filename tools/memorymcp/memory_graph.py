@@ -11,6 +11,7 @@ This module contains MCP tools for:
 Uses the FastMCP instance and utilities from memory_core.
 """
 
+import asyncio
 import json
 from datetime import datetime, timezone
 
@@ -247,12 +248,19 @@ async def exportGraphAsMarkdown(
         return "Error: Qdrant client not initialized"
 
     try:
-        all_points = scroll_all(COLLECTION_NAME)
+        # F10 (review 2026-12-03): respect E3.5 owner scoping. This export used to
+        # scroll the WHOLE collection unscoped and emit every memory's full text,
+        # leaking other users' memories to any caller in multi mode. Apply the
+        # same _edge_visible owner filter the other graph tools use.
+        caller, is_admin, scoped = _memory_caller()
+        all_points = await asyncio.to_thread(scroll_all, COLLECTION_NAME)
 
         # Filter
         points = []
         for point in all_points:
             p = point.payload
+            if not _edge_visible(p.get("owner"), caller, is_admin, scoped):
+                continue
             if memory_type and p.get("memory_type") != memory_type:
                 continue
             if tag and tag not in p.get("tags", []):
@@ -365,7 +373,7 @@ async def memoryTypeChart(
         return "Error: Qdrant client not initialized"
 
     try:
-        all_points = scroll_all(COLLECTION_NAME)
+        all_points = await asyncio.to_thread(scroll_all, COLLECTION_NAME)
         by_type: dict[str, int] = {}
         for point in all_points:
             mtype = point.payload.get("memory_type", "unknown")

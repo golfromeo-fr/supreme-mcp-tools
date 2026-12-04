@@ -210,6 +210,58 @@ def test_patch_is_idempotent(autouse_module):
             sys.modules.pop("memory_tools", None)
 
 
+def test_patch_reaches_the_served_tool_on_a_real_fastmcp(autouse_module, monkeypatch):
+    """F14 (review 2026-12-03): the tests above use a fake MCP whose only
+    effect is the module rebind — they cannot see whether the tool clients
+    actually call changed. ``@mcp.tool()`` captures the function at decoration
+    time, so rebinding ``memory_tools.getMemorySystemPrompt`` left the SERVED
+    tool untouched. This drives a real FastMCP instance through ``call_tool``.
+    """
+    from fastmcp import FastMCP
+
+    async def getMemorySystemPrompt() -> str:
+        """Get LLM injection prompt."""
+        return "ORIGINAL_BODY"
+
+    original = getMemorySystemPrompt      # fastmcp derives the tool NAME from __name__
+
+    mcp = FastMCP("f14-served-tool")
+    mcp.tool()(getMemorySystemPrompt)
+
+    def served() -> str:
+        result = _run(mcp.call_tool("getMemorySystemPrompt", {}))
+        return result.content[0].text
+
+    assert served() == "ORIGINAL_BODY"
+
+    fake_mt = types.ModuleType("memory_tools_f14")
+    fake_mt.getMemorySystemPrompt = original
+    real_modules = sys.modules.get("memory_tools")
+    sys.modules["memory_tools"] = fake_mt
+    # the patch resolves `from memory_core import mcp` at call time
+    monkeypatch.setattr(sys.modules["memory_core"], "mcp", mcp, raising=False)
+    try:
+        # the pre-F14 state, i.e. what the fix replaced: a module rebind only
+        async def rebound_only() -> str:
+            return "MODULE-REBOUND"
+        fake_mt.getMemorySystemPrompt = rebound_only
+        assert served() == "ORIGINAL_BODY", "a module rebind must not be enough"
+        fake_mt.getMemorySystemPrompt = original
+
+        autouse_module._patch_memory_system_prompt()
+
+        out = served()
+        assert out.startswith("## Auto-Use Policy (read first)")
+        assert "ORIGINAL_BODY" in out
+        names = [t.name for t in _run(mcp.list_tools())]
+        assert names.count("getMemorySystemPrompt") == 1
+    finally:
+        if real_modules is not None:
+            sys.modules["memory_tools"] = real_modules
+        else:
+            sys.modules.pop("memory_tools", None)
+
+
 # ---------------------------------------------------------------------------
 # 6. Repo-local files exist and have expected content
 # ---------------------------------------------------------------------------
