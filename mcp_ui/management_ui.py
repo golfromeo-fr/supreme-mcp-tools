@@ -268,11 +268,18 @@ def _session_tool_filter() -> set[str] | None:
 
 
 def _session_central_key() -> str | None:
-    """Central credential of the logged-in admin (per-admin audit on 8200).
-    None outside a request context or for non-admin sessions → env key."""
+    """Central credential of the logged-in user (per-user audit on 8200).
+
+    F02 (review 2026-12-03): this used to return the per-user key ONLY for
+    admins and None for everyone else — and None made api_client fall back to
+    the env MCP_MANAGEMENT_API_KEY (the break-glass ADMIN key). A non-admin
+    session therefore acted with full admin power on 8200 (rotate tool keys,
+    edit env, flip masks). Now every authenticated session uses its OWN key;
+    the env-key fallback applies only when there is no per-user key (mono).
+    Central rejects non-admin keys, so a non-admin can no longer ride the admin
+    credential. None outside a request context."""
     try:
-        if nicegui_app.storage.user.get("authenticated") and \
-                nicegui_app.storage.user.get("role") == "admin":
+        if nicegui_app.storage.user.get("authenticated"):
             return _unseal_value(nicegui_app.storage.user.get("mcp_key_enc"))
     except Exception:
         pass
@@ -677,6 +684,28 @@ async def main_page() -> None:
         ui.navigate.to("/login?redirect_to=/")
         return
 
+    # F02 (review 2026-12-03): the central management API (8200) is admin-only —
+    # it accepts the env break-glass key and enabled ADMIN user keys, and rejects
+    # non-admin keys. The management UI is therefore an admin surface in multi
+    # mode (as /users and /logs already are). A non-admin session must not reach
+    # it: it used to fall back to the env admin key and mutate as admin. Mono
+    # sessions carry role=admin, so they are unaffected.
+    if _multi_user_mode() and nicegui_app.storage.user.get("role", "user") != "admin":
+        ui.dark_mode(True)
+        with ui.column().classes("absolute-center gap-3 w-96"):
+            ui.label("MCP Tools Management").classes("text-h5")
+            ui.label("The management UI is admin-only. Your account has the "
+                     "'user' role — access your granted tools through your MCP "
+                     "client instead.").classes("text-caption opacity-70")
+
+            def _nonadmin_logout() -> None:
+                nicegui_app.storage.user.clear()
+                _purge_session_file()
+                ui.navigate.to("/login")
+
+            ui.button("Logout", icon="logout", on_click=_nonadmin_logout).props("flat")
+        return
+
     def logout() -> None:
         nicegui_app.storage.user.clear()
         _purge_session_file()
@@ -919,8 +948,11 @@ async def main_page() -> None:
             tools = response.data
             # keep the session's per-user grant filter (without this the
             # poller re-broadens the list the page build had filtered)
+            # N1 (review 2026-12-03): this read `tools_filter` (plural) — a name
+            # that exists only as _refresh_tools's parameter — so every poll for
+            # a session WITH a filter raised NameError (status never refreshed).
             if tool_filter is not None:
-                tools = [t for t in tools if t.name in tools_filter]
+                tools = [t for t in tools if t.name in tool_filter]
             old_status = {t.name: t.status for t in state.tools}
             state.set_tools(tools)
             state.connection_status = "connected"

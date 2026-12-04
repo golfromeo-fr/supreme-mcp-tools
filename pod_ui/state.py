@@ -6,6 +6,7 @@ module is the test target (plans/pod-ui-plan-2026-09-19.md §5).
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 from dataclasses import dataclass, field

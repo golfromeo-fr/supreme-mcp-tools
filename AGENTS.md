@@ -41,8 +41,8 @@ python -m tools.shared.migrate_store import --in backup.jsonl --backend turso+tu
 python -m tools.shared.migrate_store verify --left postgres+qdrant --right turso+turso
 
 # Tests
-python -m pytest                             # everything (~630 tests)
-python -m pytest tests/                      # project test suite only (~625)
+python -m pytest                             # everything (~1367 tests)
+python -m pytest tests/                      # project test suite only (~1344)
 python -m pytest tests/test_memory_text.py -v
 
 # MCP tool testing — the agent itself makes native mcp__<server>__<function>
@@ -214,7 +214,7 @@ Plan: `plans/e3-multiuser-overhaul-2026-09-07.md`; tests:
 
 ### Function masks (server-enforced)
 
-`disabled_tools` in `~/.config/supreme-mcp-tools/tools_config.json` (written by the management API `PUT /api/disabled-tools/...` and the mcp_ui Functions tab) is enforced at the tool-server boundary: every `<name>_fastmcp.py` calls `tools.shared.function_masks.apply_function_masks(mcp, TOOL_NAME)` after tool registration. A masked tool is disabled on the FastMCP instance (fastmcp native disable), so clients cannot see it in `tools/list` and direct calls fail with "Unknown tool". Since E1 (2026-09-07) mask changes apply to the RUNNING server too: the central disable/enable endpoints persist file-first, then push to the tool's FastMCP instance via its registry (`mcp_instance`, wired by `server_manager`); each 81xx mgmt server also exposes `POST /admin/function-masks` (`{"tool", "masked"}`). If the target server is down or pre-E1, the file still wins at its next start. Missing or corrupt config file means "no masks" — never a startup failure. Tests: `tests/test_function_masks.py`, `tests/test_e1_runtime_masks.py`.
+`disabled_tools` in `~/.config/supreme-mcp-tools/tools_config.json` (written by the management API `PUT /api/disabled-tools/...` and the mcp_ui Functions tab) is enforced at the tool-server boundary: every `<name>_fastmcp.py` calls `tools.shared.function_masks.apply_function_masks(mcp, TOOL_NAME)` after tool registration. A masked tool is disabled on the FastMCP instance (fastmcp native disable), so clients cannot see it in `tools/list` and direct calls fail with "Unknown tool". Since E1 (2026-09-07) mask changes apply to the RUNNING server too: the central disable/enable endpoints persist file-first, then push to the tool's FastMCP instance via its registry (`mcp_instance`, wired by `server_manager`); each 81xx mgmt server also exposes `POST /admin/function-masks` (`{"tool", "masked"}`). If the target server is down or pre-E1, the file still wins at its next start. Missing or corrupt config file means "no masks" — never a startup failure. Prompt-cache note: a runtime mask push mutates `tools/list` mid-conversation, which invalidates connected clients' provider prompt-prefix cache — prefer making mask changes between sessions when the toggle isn't urgent (per the MCP 2026-07-28 client best-practices guidance). Tests: `tests/test_function_masks.py`, `tests/test_e1_runtime_masks.py`.
 
 ### Side-effect imports
 

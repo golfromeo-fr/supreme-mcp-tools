@@ -50,10 +50,15 @@ First-class options:
                           MCP_ACCESS_LOG_SKIP_404_PATHS note in AGENTS.md.
   -h, --help              this help
 
-Everything else is forwarded verbatim to the engine, e.g.:
-  --dry-run, --list-tools, --no-management, --no-sync-tools
-  --log-level L, --host H, --management-port N, --transport {streamable-http,sse}
-  --health-check-logs {enable,disable,errors-only}, --health-check-interval S
+Everything else is forwarded verbatim to the engine. Mind the engine split
+(F40, review 2026-12-03 — `python -m launcher` rejects the legacy-only flags):
+  BOTH engines:  --no-management, --log-level L, --host H, --management-port N,
+                 --transport MODE
+  LEGACY only:   --dry-run, --list-tools, --no-sync-tools, --verbose,
+                 --health-check-logs {enable,disable,errors-only},
+                 --health-check-interval S
+                 (use --engine legacy for these; modern exits with an argparse
+                 error if they are forwarded)
 
 Precedence: flag > process env > .env (STARTLAUNCHER_* keys) > default.
 USAGE

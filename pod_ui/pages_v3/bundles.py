@@ -15,7 +15,10 @@ from ..confirm import confirm_action, confirm_or_run
 from ..ops import fire
 from .chrome import frame_v3
 
-NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+# F33 (review 2026-12-03): reject "." and ".." — a bare name maps to
+# <cwd>/my-bundles/<name>, so ".." would target the repo root. Allow dotted
+# names like ".hidden" / "a.b" but not the pure traversal tokens.
+NAME_RE = re.compile(r"^(?!\.{1,2}$)[A-Za-z0-9._-]+$")
 
 async def _boot(env_key: str, info) -> None:
     op = await ops.runner.start(env_key, ops.boot_action(env_key),

@@ -300,7 +300,8 @@ OWN
         echo "[work] central healthy"
       else
         echo "[work] WARNING: central not healthy yet — check: podman logs ${PROJECT}_work_1"
-      fi ;;
+      fi
+      exit 0 ;;
     clean)
       echo "[work] this removes containers AND the state volume (users/masks) — type 'wipe' to confirm:"
       read -r ans; [ "$ans" = "wipe" ] || { echo "aborted"; exit 1; }
@@ -1075,7 +1076,7 @@ custom_verb() { # name action [args]
     stop)  ( cd deploy && podman-compose -p "$name" -f "compose-$name.run.yml" stop ) 2>/dev/null || true
            for c in $(podman ps --filter "name=${name}_" -q); do podman stop -t 10 "$c" >/dev/null 2>&1 || true; done ;;
     status) podman ps -a --filter "name=${name}_" --format "{{.Names}}: {{.Status}}" ;;
-    logs)  podman logs --tail "${3:-40}" "${name}_${2:-node1}_1" ;;
+    logs)  podman logs --tail "${2:-40}" "${name}_${1:-node1}_1" ;;
     backup)
       ts=$(date +%Y%m%d-%H%M%S)
       out="${HOME}/supreme-mcp-tools-backups/$name-pg-$ts.sql"
@@ -1084,7 +1085,7 @@ custom_verb() { # name action [args]
         && echo "[custom] backup -> $out ($(wc -c < "$out") bytes)" \
         || { echo "[custom] backup FAILED — is the cluster running?"; exit 1; } ;;
     restore)
-      f="${3:-}"; [ -f "$f" ] || { echo "usage: startcluster $name restore <dump.sql>"; exit 1; }
+      f="${1:-}"; [ -f "$f" ] || { echo "usage: startcluster $name restore <dump.sql>"; exit 1; }
       echo "[custom] RESTORE wipes the pgdata volume and imports $f — type 'wipe' to confirm:"
       read -r ans; [ "$ans" = "wipe" ] || { echo "aborted"; exit 1; }
       ( cd deploy && podman-compose -p "$name" -f "compose-$name.run.yml" stop ) 2>/dev/null || true
@@ -1096,7 +1097,7 @@ custom_verb() { # name action [args]
         || { echo "[custom] restore import FAILED"; exit 1; }
       ( cd deploy && podman-compose -p "$name" -f "compose-$name.run.yml" up -d ) ;;
     scrape)
-      bundle="${3:-}"; [ -n "$bundle" ] \
+      bundle="${1:-}"; [ -n "$bundle" ] \
         || { echo "[custom] scrape needs a bundle path (custom envs carry no [bundle] header when created without -b)"; exit 1; }
       "$REPO_ROOT/deploy/harvest-config.sh" --from-pod "${name}_db_1" --env-file "$PWD/deploy/$name.env" "$bundle" ;;
     export-data) echo "[custom] no pod-owned stores (v1 customs) — data planes are external" ;;

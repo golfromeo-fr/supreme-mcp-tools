@@ -1,23 +1,25 @@
 # MCP Launcher Requirements
 
 # Core MCP framework
-# fastmcp 4 (2026-07-28 protocol era) — stable 4.0.0 (PyPI 2026-08-31), bumped from
-# the 4.0.0b3 beta of the 2026-08-24 user-approved early rollout. Validated per the
-# step-9 follow-up: Q6 session-flush check + full suite green on 4.0.0 in a fresh
-# venv (plans/mcp-2026-07-28-stateless-upgrade.md).
-# fastmcp 4 pulls mcp 2.x + starlette 1.x + pydantic 2.x transitively and no longer
-# depends on fastapi (fastapi below stays for the launcher's FastAPI-tool validation).
-fastmcp==4.0.0
-mcp==2.0.0
+# fastmcp 4 (2026-07-28 protocol era) — 4.2.3 (2026-11-20; code-mode transform era).
+# History: 4.0.0 stable (2026-08-31) → 4.2.3 (2026-11-21 full-suite validated on
+# the host venv, 1305/0/19). 4.2 breaking changes (py3.11 min, Skills API rework)
+# do not touch this repo (py3.13 host, no Skills usage).
+# fastmcp 4.2 pulls mcp>=2.3.0 + starlette 1.x + pydantic 2.x transitively and no
+# longer depends on fastapi (fastapi below stays for the launcher's FastAPI-tool
+# validation).
+fastmcp==4.2.3
+mcp==2.3.0
 
 # Web server
-uvicorn[standard]>=0.30.0
-# starlette>=1.0.1 is forced by fastmcp-slim[server]. Pin the floor so a
-# fresh install doesn't accidentally land on the old 0.x line.
-starlette>=1.0.1
+uvicorn[standard]>=0.54.0
+# starlette>=1.10 tested 2026-11-21 with fastmcp 4.2.3 (floor 1.0.1 still forced
+# by fastmcp-slim[server]; raised to the tested line).
+starlette>=1.10.0
 # fastapi is OUR direct dep (launcher validation tier), not fastmcp's anymore.
-# Floor 0.133 = first line that tolerates starlette>=1.0.
-fastapi>=0.133.0
+# Floor 0.143.1 = nicegui 4.0's minimum (F32, review 2026-12-03: the old 0.133
+# floor lagged it and relied on transitive resolution; pin the tested line).
+fastapi>=0.143.1
 
 # HTTP client
 httpx>=0.27.0
@@ -31,15 +33,20 @@ utcp==1.2.0
 utcp-http==1.1.15
 
 # Management UI (NiceGUI)
-nicegui==3.16.0
+# 4.0.0 (2026-11-21): major bump validated — full suite green incl. the
+# pod-UI forged-cookie smoke tests; repo greps clean against the 4.0
+# breaking-change list (no nicegui.testing, kebab-case props only, no
+# run.cpu_bound, no None-checks on cleared ui.input values). Requires
+# fastapi>=0.143.1 (now resolved transitively) and Python 3.11+.
+nicegui==4.0.0
 aiohttp>=3.9.0
 
 # WebSocket support
 websockets>=12.0
 
 # Configuration
-# pydantic 2.12 is fastmcp 4's floor (stable 4.0.0 resolves pydantic 2.13.x transitively)
-pydantic>=2.12.0
+# pydantic 2.14 tested 2026-11-21 with fastmcp 4.2.3 (fastmcp floor is 2.12)
+pydantic>=2.14.0
 pydantic-settings>=2.1.0
 python-dotenv>=1.0.0
 
@@ -67,7 +74,7 @@ pytest-cov>=4.1.0
 # Tool-specific dependencies — the default six-tool set needs these:
 oracledb>=1.0.0             # databasemcp (Oracle dialect; needed at import)
 psutil>=5.9.0               # ragmcp indexing process introspection
-qdrant-client>=1.7.0        # memorymcp + ragmcp vector backend (Phase 2)
+qdrant-client>=1.20.0       # memorymcp + ragmcp vector backend (Phase 2; 1.20 tested 2026-11-21)
 # beautifulsoup4>=4.12.0
 google-search-results>=2.4.2   # webmcp google_search_api — provides the `serpapi` module (GoogleSearch); host venv had it, pod image lacked it (2026-09-29 sweep). NOTE: NOT the PyPI `serpapi` package — 1.x dropped GoogleSearch
 

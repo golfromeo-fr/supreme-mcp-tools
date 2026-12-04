@@ -249,6 +249,10 @@ async def convert_docx_to_text(source: str, output_path: str | None = None, head
 
         logger.info(f"Converting DOCX to text: {docx_path}")
         text = extract_docx_text(docx_path)
+        # U12 (review 2026-12-03): populate the format_usage DATA_SOURCE extension
+        # counter — it was declared but never incremented, so get_format_usage
+        # always returned {}.
+        format_usage["docx"] = format_usage.get("docx", 0) + 1
 
         if output_path:
             out_path = Path(output_path)
