@@ -11,10 +11,15 @@ future engine flags work without editing these scripts.
 
 ```bash
 git clone <repo> && cd supreme-mcp-tools
-pip install -r requirements.txt
+python3 requirements_manager.py install   # all manifests, one CPU-safe resolution
 cp .env.example .env          # fill in the CHANGE-ME placeholders
 ./startlauncher               # or: scripts/startlauncher.sh
 ```
+
+`requirements_manager.py install` (and `sync`) installs every `requirements.txt`
+in ONE pip invocation so `tools/ragmcp/requirements.txt`'s CPU-only index
+(`--extra-index-url .../whl/cpu`) applies to the whole resolution — a root-only
+`pip install -r requirements.txt` resolves CUDA torch from PyPI on a fresh env.
 
 The root wrappers (`./startlauncher`, `./startui`, `./startpodui`,
 `./setup_opencode_mcp.sh`) are tracked 2-line shims — a fresh clone can use
@@ -33,10 +38,24 @@ webmcp memorymcp databasemcp convertermcp`.
 | `--engine legacy\|modern` | `legacy` = `launchmcp.py` (default; only entry with `--dry-run`/`--list-tools`/`--health-check-*`/`--no-sync-tools`); `modern` = `python -m launcher` |
 | `--verbose` | legacy: `--verbose` · modern: `--debug` |
 | `--quiet` | export `MCP_DISABLE_REQUEST_LOGS=1` — no per-request access lines at all |
+| `--skip-deps` | skip the dependency sync before starting (see below) |
 | anything else | forwarded verbatim (`--dry-run`, `--list-tools`, `--no-management`, `--no-sync-tools`, `--log-level`, `--host`, `--management-port`, `--transport`, `--health-check-logs`, `--health-check-interval`, `--debug`, …) |
 
 Env knobs: `STARTLAUNCHER_TOOLS`, `STARTLAUNCHER_ENGINE`,
-`STARTLAUNCHER_HEALTH_CHECK_LOGS`, `STARTLAUNCHER_VERBOSE`.
+`STARTLAUNCHER_HEALTH_CHECK_LOGS`, `STARTLAUNCHER_VERBOSE`,
+`STARTLAUNCHER_SKIP_DEPS`.
+
+Dependency sync: before `exec`, startlauncher runs
+`python3 requirements_manager.py sync`. It hashes every `requirements.txt`
+manifest (content + relative path) plus the active interpreter and compares
+against the gitignored `.deps_state.json`. Matching fingerprint → silent,
+instant no-op (no pip, no network). Changed (e.g. after `git pull`, branch
+switch, or a manual manifest edit) → one `pip install -r <all manifests>`
+call (CPU-safe combined resolution), then state is updated on success only.
+Skipped inside containers (`/.dockerenv`, `/run/.containerenv`), with
+`--skip-deps` or `STARTLAUNCHER_SKIP_DEPS=1`. Failure warns and continues
+with the installed packages. Force a re-run: `python3 requirements_manager.py
+sync --force` (add `--verbose` for full pip output).
 
 Access-log noise: `GET /health` 404s (external probers hitting the MCP port)
 are skipped by the access middleware by default

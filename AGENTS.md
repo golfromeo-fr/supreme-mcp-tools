@@ -5,7 +5,7 @@
 ## Commands
 
 ```bash
-pip install -r requirements.txt
+python3 requirements_manager.py install   # all manifests, one CPU-safe pip call (startlauncher auto-syncs on manifest change)
 
 # Primary entry point (new style)
 python -m launcher --tools webmcp,simplemcp   # start specific tools
@@ -24,7 +24,7 @@ python launchmcp.py --dry-run webmcp         # preview without starting
 python -m mcp_ui                             # NiceGUI management UI (port 8400)
 
 # Mainline start scripts (wrappers → scripts/*.sh; precedence flag > env > .env > default)
-./startlauncher [-t tools|--all|--engine modern|--verbose ...]    # host launcher (default = historical 6-tool command)
+./startlauncher [-t tools|--all|--engine modern|--verbose|--skip-deps ...] # host launcher (syncs deps on manifest change)
 ./startui [--port N|--host H]                                     # management UI (8400)
 ./startpodui [--port N|--host H]                                  # pod UI (8401)
 ./setup_opencode_mcp.sh [--tools|--config|--no-restart|--dry-run] # opencode client bootstrap (scripts/setup_opencode.sh)

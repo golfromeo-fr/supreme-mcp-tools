@@ -16,7 +16,8 @@ set -euo pipefail
 
 # --- knobs: process env beats .env, flags beat both --------------------------
 eval "$(smc_env_export STARTLAUNCHER_TOOLS STARTLAUNCHER_ENGINE \
-                          STARTLAUNCHER_HEALTH_CHECK_LOGS STARTLAUNCHER_VERBOSE)"
+                          STARTLAUNCHER_HEALTH_CHECK_LOGS STARTLAUNCHER_VERBOSE \
+                          STARTLAUNCHER_SKIP_DEPS)"
 
 ENGINE="${STARTLAUNCHER_ENGINE:-legacy}"
 TOOLS="${STARTLAUNCHER_TOOLS:-simplemcp ragmcp webmcp memorymcp databasemcp convertermcp}"
@@ -24,6 +25,10 @@ HEALTH_LOGS="${STARTLAUNCHER_HEALTH_CHECK_LOGS:-disable}"
 VERBOSE=0
 case "${STARTLAUNCHER_VERBOSE:-0}" in
     1|true|yes) VERBOSE=1 ;;
+esac
+SKIP_DEPS=0
+case "${STARTLAUNCHER_SKIP_DEPS:-0}" in
+    1|true|yes) SKIP_DEPS=1 ;;
 esac
 
 PASS=()
@@ -48,6 +53,10 @@ First-class options:
                           (MCP_DISABLE_REQUEST_LOGS=1). GET /health 404s are
                           already skipped by default — see the
                           MCP_ACCESS_LOG_SKIP_404_PATHS note in AGENTS.md.
+  --skip-deps             skip the automatic dependency sync before starting
+                          (otherwise requirements_manager.py sync runs pip
+                          only when a requirements manifest changed since the
+                          last successful sync — silent no-op when unchanged)
   -h, --help              this help
 
 Everything else is forwarded verbatim to the engine. Mind the engine split
@@ -77,6 +86,9 @@ while [ $# -gt 0 ]; do
         --engine=*) ENGINE="${1#*=}"; shift ;;
         --verbose) VERBOSE=1; shift ;;
         --quiet) export MCP_DISABLE_REQUEST_LOGS=1; shift ;;
+        --skip-deps) SKIP_DEPS=1; shift ;;
+        # Preview-only legacy flags: never modify the environment for a preview.
+        --dry-run|--list-tools) SKIP_DEPS=1; PASS+=("$1"); shift ;;
         --health-check-logs)
             [ $# -ge 2 ] || smc_die "--health-check-logs needs a value"
             PASS+=(--health-check-logs "$2"); SAW_HEALTH_LOGS=1; shift 2 ;;
@@ -112,6 +124,19 @@ case "$ENGINE" in
 esac
 
 cd "$SMC_ROOT"
+
+# Dependency sync: manifest-fingerprint check (requirements_manager.py sync).
+# Installs all manifests in ONE CPU-safe pip resolution only when their
+# content or the active interpreter changed since the last successful sync.
+# No-op is silent and instant; skipped inside containers (deps are baked into
+# the image) and with --skip-deps / STARTLAUNCHER_SKIP_DEPS=1. Failure is
+# soft: warn and start with the installed packages.
+if [ "$SKIP_DEPS" = 0 ] && [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ]; then
+    if ! python3 "$SMC_ROOT/requirements_manager.py" sync; then
+        echo "WARNING: dependency sync failed — starting with the installed packages" >&2
+        echo "         retry manually: python3 requirements_manager.py sync" >&2
+    fi
+fi
 
 TOOL_ARGS=()
 if [ -n "$TOOLS" ]; then

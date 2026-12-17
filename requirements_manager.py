@@ -5,6 +5,7 @@ requirements_manager.py — Manage all requirements.txt files across the project
 Usage:
     python requirements_manager.py                  # Show status overview
     python requirements_manager.py install          # Install all requirements
+    python requirements_manager.py sync             # Install only if manifests changed
     python requirements_manager.py merge            # Merge all into one file
     python requirements_manager.py check            # Check which packages are missing
     python requirements_manager.py list             # List all unique packages
@@ -12,10 +13,15 @@ Usage:
     python requirements_manager.py outdated         # Check for outdated packages
 """
 
+import contextlib
+import hashlib
+import json
+import platform
 import subprocess
 import sys
 import re
 import argparse
+from datetime import datetime, timezone
 from pathlib import Path
 from collections import defaultdict
 
@@ -23,11 +29,16 @@ PROJECT_ROOT = Path(__file__).resolve().parent
 
 SKIP_DIRS = {".git", ".kilo", "old", "__pycache__", ".venv", "env", "node_modules"}
 
+# Manifest-fingerprint sync state (gitignored, per checkout + interpreter).
+STATE_FILE = ".deps_state.json"
+STATE_LOCK_FILE = ".deps_state.lock"
 
-def find_requirements() -> list[Path]:
+
+def find_requirements(root: Path | None = None) -> list[Path]:
+    root = root or PROJECT_ROOT
     results = []
-    for p in sorted(PROJECT_ROOT.rglob("requirements.txt")):
-        parts = set(p.relative_to(PROJECT_ROOT).parts)
+    for p in sorted(root.rglob("requirements.txt")):
+        parts = set(p.relative_to(root).parts)
         if parts & SKIP_DIRS:
             continue
         results.append(p)
@@ -64,27 +75,158 @@ def cmd_status():
     print()
 
 
+def compute_fingerprint(root: Path | None = None) -> str:
+    """sha256 over every manifest's relative path + bytes (content-addressed)."""
+    root = root or PROJECT_ROOT
+    h = hashlib.sha256()
+    for path in find_requirements(root):
+        h.update(path.relative_to(root).as_posix().encode("utf-8"))
+        h.update(b"\0")
+        h.update(path.read_bytes())
+        h.update(b"\0")
+    return h.hexdigest()
+
+
+def _interpreter_info() -> dict:
+    return {
+        "executable": sys.executable,
+        "prefix": sys.prefix,
+        "python": platform.python_version(),
+    }
+
+
+def _load_state(path: Path) -> dict | None:
+    try:
+        data = json.loads(path.read_text())
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _state_matches(state: dict | None, fingerprint: str) -> bool:
+    if not state:
+        return False
+    return (
+        state.get("fingerprint") == fingerprint
+        and state.get("interpreter") == _interpreter_info()
+    )
+
+
+def _write_state(root: Path, fingerprint: str, manifests: list[str]) -> None:
+    state = {
+        "fingerprint": fingerprint,
+        "interpreter": _interpreter_info(),
+        "manifests": manifests,
+        "synced_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    tmp = root / (STATE_FILE + ".tmp")
+    tmp.write_text(json.dumps(state, indent=2) + "\n")
+    tmp.replace(root / STATE_FILE)
+
+
+@contextlib.contextmanager
+def _sync_lock(root: Path):
+    """Serialize concurrent syncs (two startlaunchers at once); POSIX flock."""
+    try:
+        handle = open(root / STATE_LOCK_FILE, "a+")
+    except OSError:
+        yield
+        return
+    try:
+        try:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        except ImportError:
+            pass
+        yield
+    finally:
+        try:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except ImportError:
+            pass
+        handle.close()
+
+
+def _install_all(root: Path, verbose: bool = False) -> subprocess.CompletedProcess:
+    """Install every manifest in ONE pip resolution.
+
+    A single invocation matters for the CPU-torch contract: the
+    --extra-index-url in tools/ragmcp/requirements.txt only applies to the
+    resolution that reads it, so per-file pip calls (the old install loop)
+    resolved torch from PyPI (CUDA wheels) before that file was reached. One
+    ``pip install -r root -r tools/...`` call resolves torch to the +cpu wheel.
+    """
+    cmd = [sys.executable, "-m", "pip", "install"]
+    if not verbose:
+        cmd.append("--quiet")
+    for path in find_requirements(root):
+        cmd.extend(["-r", str(path)])
+    return subprocess.run(cmd, cwd=str(root))
+
+
+def _warn_if_cuda_torch() -> None:
+    """Warn when torch is a non-CPU build (the repo contract is CPU-only)."""
+    import importlib.metadata as md
+
+    try:
+        version = md.version("torch")
+    except md.PackageNotFoundError:
+        return
+    if "+cpu" in version:
+        return
+    print(
+        f"WARNING: torch {version} is not a CPU build; reinstall the CPU wheel: "
+        f"{sys.executable} -m pip install --force-reinstall torch "
+        "--index-url https://download.pytorch.org/whl/cpu",
+        file=sys.stderr,
+    )
+
+
+def sync_requirements(root: Path | None = None, force: bool = False,
+                      verbose: bool = False) -> int:
+    """Install dependencies only when the manifests (or interpreter) changed.
+
+    The fingerprint covers the contents + relative paths of every manifest
+    found by find_requirements() plus the active interpreter. The state file
+    is written only after a successful install, so a failed sync retries on
+    the next run. A matching state is a silent no-op: no pip call, no network.
+    Returns the exit code (0 = ok).
+    """
+    root = root or PROJECT_ROOT
+    reqs = find_requirements(root)
+    state_path = root / STATE_FILE
+    with _sync_lock(root):
+        fingerprint = compute_fingerprint(root)
+        if not force and _state_matches(_load_state(state_path), fingerprint):
+            return 0
+        print(f"Syncing dependencies ({len(reqs)} manifests) ...", flush=True)
+        result = _install_all(root, verbose=verbose)
+        if result.returncode != 0:
+            print(f"ERROR: dependency sync failed (pip exited {result.returncode})", file=sys.stderr)
+            print("       state not updated; retry: python3 requirements_manager.py sync --force",
+                  file=sys.stderr)
+            return result.returncode or 1
+        _write_state(root, fingerprint, [p.relative_to(root).as_posix() for p in reqs])
+        _warn_if_cuda_torch()
+        print(f"Dependencies synced ({len(reqs)} manifests).", flush=True)
+        return 0
+
+
 def cmd_install():
-    reqs = find_requirements()
-    failed = []
-    for path in reqs:
-        rel = path.relative_to(PROJECT_ROOT)
-        print(f"\nInstalling {rel} ...")
-        result = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "-r", str(path), "--quiet"],
-            cwd=str(PROJECT_ROOT),
-        )
-        if result.returncode == 0:
-            print(f"  OK")
-        else:
-            print(f"  FAILED (exit code {result.returncode})")
-            failed.append(str(rel))
-    print("\nDone.")
-    # F07 (review 2026-12-03): propagate failure — the old command always exited
-    # 0 even when every pip install failed, hiding a broken environment.
-    if failed:
-        print(f"FAILED installs: {', '.join(failed)}")
-        sys.exit(1)
+    """Install all manifests in one CPU-safe resolution (always runs pip)."""
+    rc = sync_requirements(PROJECT_ROOT, force=True)
+    if rc:
+        sys.exit(rc)
+
+
+def cmd_sync(force: bool = False, verbose: bool = False):
+    """Install only if the manifests / interpreter changed since last sync."""
+    rc = sync_requirements(PROJECT_ROOT, force=force, verbose=verbose)
+    if rc:
+        sys.exit(rc)
 
 
 def cmd_merge():
@@ -230,10 +372,11 @@ def cmd_outdated():
 
 def main():
     commands = {
-        "install": ("Install all requirements", cmd_install),
+        "install": ("Install all requirements (all manifests, one CPU-safe pip resolution)", cmd_install),
+        "sync": ("Install only when requirements manifests changed", cmd_sync),
         "merge": ("Merge all into requirements.merged.txt", cmd_merge),
         "check": ("Check which packages are missing", cmd_check),
-        "list": ("List all unique packages across files", cmd_list),
+        "list": ("List all unique packages", cmd_list),
         "freeze": ("Show installed vs required versions", cmd_freeze),
         "outdated": ("Check for outdated packages", cmd_outdated),
         "status": ("Show overview of all requirements files", cmd_status),
@@ -249,7 +392,23 @@ def main():
         default="status",
         help="Command to run (default: status)",
     )
+    parser.add_argument(
+        "--force",
+        action="store_true",
+        help="sync: run pip even if the manifests are unchanged",
+    )
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="sync: show full pip output",
+    )
     args = parser.parse_args()
+
+    if args.command == "sync":
+        # No banner: the no-op path (matching fingerprint) must stay silent —
+        # startlauncher calls this before every start.
+        commands[args.command][1](force=args.force, verbose=args.verbose)
+        return
 
     desc, func = commands[args.command]
     print(f"# {desc}\n")

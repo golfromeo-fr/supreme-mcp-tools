@@ -494,6 +494,11 @@ docs/*
 
 requirements.merged.txt
 
+# Manifest-fingerprint dependency sync state (requirements_manager.py sync)
+.deps_state.json
+.deps_state.json.tmp
+.deps_state.lock
+
 # Backup files
 
 *.bak

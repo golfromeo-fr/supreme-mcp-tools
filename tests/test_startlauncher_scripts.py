@@ -11,7 +11,9 @@ the launcher actually starting. No servers are touched.
   the script's own default used to clobber the ``MCP_HEALTH_CHECK_LOGS``
   knob from .env (see test for the legacy default shape).
 """
+import os
 import shlex
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -20,13 +22,18 @@ import pytest
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
 
-def _captured_exec(args: list[str]) -> str:
-    """Run startlauncher.sh with ``exec`` captured; return the command line.
+def _run_script(args: list[str], extra_env: dict | None = None,
+                stub_dir: Path | None = None) -> subprocess.CompletedProcess:
+    """Run startlauncher.sh with ``exec`` captured; return the process result.
 
     ``exec`` is shadowed by an EXPORTED bash function — the script runs in its
     own nested bash, so a plain function definition would not survive, and the
     real launcher would boot (the timeout is a belt-and-braces guard against
-    that ever happening again)."""
+    that ever happening again).
+
+    The dependency-sync hook is skipped by default (STARTLAUNCHER_SKIP_DEPS=1)
+    so argv-translation tests stay hermetic; the sync-hook tests pass an
+    explicit env plus a stub python3 on PATH."""
     shim = (
         "exec() { printf '%s\\n' \"$*\"; }\n"
         "export -f exec\n"
@@ -34,15 +41,46 @@ def _captured_exec(args: list[str]) -> str:
         + " ".join(shlex.quote(a) for a in args)
         + "\n"
     )
-    result = subprocess.run(
+    env = os.environ.copy()
+    env["STARTLAUNCHER_SKIP_DEPS"] = "1"
+    if extra_env:
+        env.update(extra_env)
+    if stub_dir is not None:
+        env["PATH"] = f"{stub_dir}:{env.get('PATH', '')}"
+    return subprocess.run(
         ["bash", "-c", shim],
         capture_output=True,
         text=True,
         cwd=PROJECT_ROOT,
+        env=env,
         timeout=30,
     )
+
+
+def _captured_exec(args: list[str]) -> str:
+    result = _run_script(args)
     assert result.returncode == 0, result.stderr
     return result.stdout.strip()
+
+
+def _stub_python3(stub_dir: Path, log_file: Path, sync_rc: int = 0) -> None:
+    """Fake python3: records the sync call; everything else (incl. common.sh's
+    dotenv heredoc) passes through to the real python3."""
+    real = shutil.which("python3")
+    assert real, "python3 not on PATH"
+    script = stub_dir / "python3"
+    script.write_text(
+        "#!/usr/bin/env bash\n"
+        'for a in "$@"; do\n'
+        '  case "$a" in\n'
+        '    */requirements_manager.py)\n'
+        f'      echo sync >> {shlex.quote(str(log_file))}\n'
+        f'      exit {sync_rc} ;;\n'
+        "  esac\n"
+        "done\n"
+        f'exec "{real}" "$@"\n'
+    )
+    script.chmod(0o755)
 
 
 def test_modern_tools_translated_to_flag():
@@ -80,3 +118,75 @@ def test_legacy_keeps_positional_forwarding():
     # flags come before the positionals, both tools survive
     assert "--health-check-logs" in parts and parts.index("--health-check-logs") < 3
     assert parts[-2:] == ["memorymcp", "webmcp"]
+
+
+# --- dependency sync hook (requirements_manager.py sync) --------------------
+
+
+def test_sync_hook_runs_before_exec_when_enabled(tmp_path):
+    """Default (no --skip-deps, not in a container): sync runs before exec."""
+    log = tmp_path / "sync.log"
+    _stub_python3(tmp_path, log)
+    res = _run_script(
+        ["-t", "webmcp"],
+        extra_env={"STARTLAUNCHER_SKIP_DEPS": "0"},
+        stub_dir=tmp_path,
+    )
+    assert res.returncode == 0, res.stderr
+    assert log.read_text().strip() == "sync"
+    assert str(PROJECT_ROOT / "launchmcp.py") in res.stdout
+
+
+def test_skip_deps_flag_bypasses_sync(tmp_path):
+    log = tmp_path / "sync.log"
+    _stub_python3(tmp_path, log)
+    res = _run_script(
+        ["--skip-deps", "-t", "webmcp"],
+        extra_env={"STARTLAUNCHER_SKIP_DEPS": "0"},
+        stub_dir=tmp_path,
+    )
+    assert res.returncode == 0, res.stderr
+    assert not log.exists()
+    assert str(PROJECT_ROOT / "launchmcp.py") in res.stdout
+
+
+def test_skip_deps_env_bypasses_sync(tmp_path):
+    log = tmp_path / "sync.log"
+    _stub_python3(tmp_path, log)
+    res = _run_script(
+        ["-t", "webmcp"],
+        extra_env={"STARTLAUNCHER_SKIP_DEPS": "1"},
+        stub_dir=tmp_path,
+    )
+    assert res.returncode == 0, res.stderr
+    assert not log.exists()
+
+
+def test_sync_failure_warns_and_launches_anyway(tmp_path):
+    """A failed sync is soft: warning on stderr, launcher still exec'd."""
+    log = tmp_path / "sync.log"
+    _stub_python3(tmp_path, log, sync_rc=1)
+    res = _run_script(
+        ["-t", "webmcp"],
+        extra_env={"STARTLAUNCHER_SKIP_DEPS": "0"},
+        stub_dir=tmp_path,
+    )
+    assert res.returncode == 0, res.stderr
+    assert log.read_text().strip() == "sync"
+    assert "WARNING: dependency sync failed" in res.stderr
+    assert str(PROJECT_ROOT / "launchmcp.py") in res.stdout
+
+
+@pytest.mark.parametrize("flag", ["--dry-run", "--list-tools"])
+def test_preview_flags_skip_sync(tmp_path, flag):
+    """Preview invocations are read-only: no dependency mutation."""
+    log = tmp_path / "sync.log"
+    _stub_python3(tmp_path, log)
+    res = _run_script(
+        [flag, "webmcp"],
+        extra_env={"STARTLAUNCHER_SKIP_DEPS": "0"},
+        stub_dir=tmp_path,
+    )
+    assert res.returncode == 0, res.stderr
+    assert not log.exists()
+    assert flag in res.stdout
