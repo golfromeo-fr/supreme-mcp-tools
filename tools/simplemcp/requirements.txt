@@ -3,11 +3,11 @@
 # Core MCP framework
 mcp>=1.0.0
 anyio>=4.0.0
-click>=8.0.0
+click>=8.5.1
 
 # Web server (SSE transport)
 starlette>=0.27.0
-uvicorn>=0.27.0
+uvicorn>=0.58.0
 
 # Web server (Streamable HTTP transport)
-fastapi>=0.104.0
+fastapi>=0.168.2

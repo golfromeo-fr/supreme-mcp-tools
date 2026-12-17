@@ -16,17 +16,17 @@ fastmcp==4.2.10
 mcp==2.3.0
 
 # Web server
-uvicorn[standard]>=0.54.0
+uvicorn[standard]>=0.58.0
 # starlette>=1.10 tested 2026-11-21 with fastmcp 4.2.3 (floor 1.0.1 still forced
 # by fastmcp-slim[server]; raised to the tested line).
 starlette>=1.10.0
 # fastapi is OUR direct dep (launcher validation tier), not fastmcp's anymore.
-# Floor 0.143.1 = nicegui 4.0's minimum (F32, review 2026-12-03: the old 0.133
-# floor lagged it and relied on transitive resolution; pin the tested line).
-fastapi>=0.143.1
+# 0.168.2 tested 2026-12-17 (full suite); nicegui 4.2.0's own minimum is still
+# 0.143.1 (F32 had pinned the tested line earlier).
+fastapi>=0.168.2
 
 # HTTP client
-httpx>=0.27.0
+httpx>=0.29.0
 
 # UTCP dialect client (2026-11-04) — the tool SERVERS never import this
 # (the /utcp endpoints are pure starlette); it is the reference CLIENT for
@@ -57,7 +57,7 @@ websockets>=12.0
 pydantic>=2.14.0
 # pydantic-settings 2.14.2 fixes CVE-2026-58203 (2026-12-17 audit; 2.16.4 tested)
 pydantic-settings>=2.14.2
-python-dotenv>=1.0.0
+python-dotenv>=1.2.4
 
 # Database support (for SQLite persistence)
 aiosqlite>=0.19.0
@@ -67,26 +67,26 @@ aiosqlite>=0.19.0
 # for PYSEC-2026-4298; password hashing is stdlib hashlib.pbkdf2_hmac
 # (tools/shared/users_store.py).
 passlib[bcrypt]>=1.7.4
-python-multipart>=0.0.6
+python-multipart>=0.0.36
 
 # Monitoring and observability
-prometheus-client>=0.19.0
+prometheus-client>=0.27.0
 structlog>=23.2.0
 
 # Utilities
-click>=8.1.0
+click>=8.5.1
 rich>=13.7.0
 
 # Testing
 # pytest 9.0.3 fixes PYSEC-2026-1845 (2026-12-17 audit; 9.2.0 tested)
 pytest>=9.0.3
-pytest-asyncio>=0.23.0
+pytest-asyncio>=1.5.0
 pytest-cov>=4.1.0
 
 # Tool-specific dependencies — the default six-tool set needs these:
 oracledb>=1.0.0             # databasemcp (Oracle dialect; needed at import)
 psutil>=5.9.0               # ragmcp indexing process introspection
-qdrant-client>=1.20.0       # memorymcp + ragmcp vector backend (Phase 2; 1.20 tested 2026-11-21)
+qdrant-client>=1.20.1       # memorymcp + ragmcp vector backend (1.20.1 tested 2026-12-17)
 # beautifulsoup4>=4.12.0
 google-search-results>=2.4.2   # webmcp google_search_api — provides the `serpapi` module (GoogleSearch); host venv had it, pod image lacked it (2026-09-29 sweep). NOTE: NOT the PyPI `serpapi` package — 1.x dropped GoogleSearch
 
@@ -98,8 +98,8 @@ google-search-results>=2.4.2   # webmcp google_search_api — provides the `serp
 libsql-experimental==0.0.55
 
 # PostgreSQL backend (used by PostgresSqlStore + PostgresVectorStore/pgvector)
-psycopg[binary]>=3.1.0
-psycopg-pool>=3.1.0
+psycopg[binary]>=3.3.10
+psycopg-pool>=3.3.4
 
 # convertermcp (default tool since 2026-09-10 — DOCX to text)
 python-docx>=1.1.0
@@ -119,10 +119,10 @@ openai>=1.30.0
 # 5.6.0 fixes PYSEC-2026-4164 (2026-12-17 audit; 5.7.0 tested, 6.x held for a
 # separate major-upgrade unit)
 sentence-transformers>=5.6.0
-tiktoken>=0.7.0
+tiktoken>=0.14.0
 
 # memorymcp artifact S3/MinIO backend (S3_ENDPOINT/S3_ACCESS_KEY/S3_SECRET_KEY)
-boto3>=1.34.0
+boto3>=1.45.3
 
 # Optional: Redis for distributed deployment
 # redis>=5.0.0
