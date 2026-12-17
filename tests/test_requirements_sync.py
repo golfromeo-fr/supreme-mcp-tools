@@ -5,7 +5,8 @@ a stubbed subprocess.run — no pip, no network:
 
 - fingerprint covers relative paths + manifest bytes (content change, added
   manifest, removed manifest all flip it)
-- matching state + interpreter is a silent no-op (subprocess never called)
+- matching state + interpreter is a no-op (subprocess never called) that
+  still logs a one-line [deps] status
 - changed state / missing state / corrupt state / interpreter change / --force
   runs pip
 - installs every manifest in ONE pip invocation (CPU-safe: ragmcp's
@@ -97,14 +98,16 @@ def test_first_sync_installs_all_manifests_in_one_pip_call(project, calls):
         "requirements.txt", "tools/ragmcp/requirements.txt"]
 
 
-def test_second_sync_is_a_silent_noop(project, calls, capsys):
+def test_second_sync_is_noop_and_logs_status(project, calls, capsys):
     assert rm.sync_requirements(project) == 0
     calls.clear()
     capsys.readouterr()
     assert rm.sync_requirements(project) == 0
     assert calls == []
     out = capsys.readouterr()
-    assert out.out == "" and out.err == ""
+    assert out.out.strip().startswith(
+        "[deps] up to date: 2 manifests unchanged (fingerprint ")
+    assert out.err == ""
 
 
 def test_manifest_content_change_retriggers_sync(project, calls):

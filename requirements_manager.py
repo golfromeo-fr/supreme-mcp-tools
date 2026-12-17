@@ -192,26 +192,32 @@ def sync_requirements(root: Path | None = None, force: bool = False,
     The fingerprint covers the contents + relative paths of every manifest
     found by find_requirements() plus the active interpreter. The state file
     is written only after a successful install, so a failed sync retries on
-    the next run. A matching state is a silent no-op: no pip call, no network.
-    Returns the exit code (0 = ok).
+    the next run. A matching state is a no-op (no pip call, no network) that
+    still prints a one-line status so the check is visible in startlauncher's
+    early output. Returns the exit code (0 = ok).
     """
     root = root or PROJECT_ROOT
     reqs = find_requirements(root)
     state_path = root / STATE_FILE
     with _sync_lock(root):
         fingerprint = compute_fingerprint(root)
-        if not force and _state_matches(_load_state(state_path), fingerprint):
+        matched = _state_matches(_load_state(state_path), fingerprint)
+        if not force and matched:
+            print(f"[deps] up to date: {len(reqs)} manifests unchanged "
+                  f"(fingerprint {fingerprint[:8]})", flush=True)
             return 0
-        print(f"Syncing dependencies ({len(reqs)} manifests) ...", flush=True)
+        reason = "forced" if matched else "manifests or interpreter changed"
+        print(f"[deps] {reason} (fingerprint {fingerprint[:8]}) — "
+              f"syncing {len(reqs)} manifests ...", flush=True)
         result = _install_all(root, verbose=verbose)
         if result.returncode != 0:
-            print(f"ERROR: dependency sync failed (pip exited {result.returncode})", file=sys.stderr)
+            print(f"[deps] ERROR: sync failed (pip exited {result.returncode})", file=sys.stderr)
             print("       state not updated; retry: python3 requirements_manager.py sync --force",
                   file=sys.stderr)
             return result.returncode or 1
         _write_state(root, fingerprint, [p.relative_to(root).as_posix() for p in reqs])
         _warn_if_cuda_torch()
-        print(f"Dependencies synced ({len(reqs)} manifests).", flush=True)
+        print(f"[deps] synced: {len(reqs)} manifests", flush=True)
         return 0
 
 
@@ -405,8 +411,8 @@ def main():
     args = parser.parse_args()
 
     if args.command == "sync":
-        # No banner: the no-op path (matching fingerprint) must stay silent —
-        # startlauncher calls this before every start.
+        # No banner: sync emits its own [deps] status lines (startlauncher runs
+        # this before every start, so the check must be visible in early logs).
         commands[args.command][1](force=args.force, verbose=args.verbose)
         return
 

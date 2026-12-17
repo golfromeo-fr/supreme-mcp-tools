@@ -54,9 +54,9 @@ First-class options:
                           already skipped by default — see the
                           MCP_ACCESS_LOG_SKIP_404_PATHS note in AGENTS.md.
   --skip-deps             skip the automatic dependency sync before starting
-                          (otherwise requirements_manager.py sync runs pip
-                          only when a requirements manifest changed since the
-                          last successful sync — silent no-op when unchanged)
+                          (otherwise requirements_manager.py sync prints a
+                          [deps] status line and runs pip only when a
+                          requirements manifest changed since the last sync)
   -h, --help              this help
 
 Everything else is forwarded verbatim to the engine. Mind the engine split
@@ -128,9 +128,10 @@ cd "$SMC_ROOT"
 # Dependency sync: manifest-fingerprint check (requirements_manager.py sync).
 # Installs all manifests in ONE CPU-safe pip resolution only when their
 # content or the active interpreter changed since the last successful sync.
-# No-op is silent and instant; skipped inside containers (deps are baked into
-# the image) and with --skip-deps / STARTLAUNCHER_SKIP_DEPS=1. Failure is
-# soft: warn and start with the installed packages.
+# No-op prints one [deps] status line and does no pip/network work; skipped
+# inside containers (deps are baked into the image) and with --skip-deps /
+# STARTLAUNCHER_SKIP_DEPS=1. Failure is soft: warn and start with the
+# installed packages.
 if [ "$SKIP_DEPS" = 0 ] && [ ! -e /.dockerenv ] && [ ! -e /run/.containerenv ]; then
     if ! python3 "$SMC_ROOT/requirements_manager.py" sync; then
         echo "WARNING: dependency sync failed — starting with the installed packages" >&2
