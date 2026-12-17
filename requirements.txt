@@ -73,7 +73,9 @@ python-multipart>=0.0.36
 
 # Monitoring and observability
 prometheus-client>=0.27.0
-structlog>=23.2.0
+# 26.1.0 tested 2026-12-17 (26.0 drops Python 3.8/3.9; no direct imports in
+# repo code today)
+structlog>=26.1.0
 
 # Utilities
 click>=8.5.1
