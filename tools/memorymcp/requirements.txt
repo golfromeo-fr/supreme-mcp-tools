@@ -1,6 +1,6 @@
 # Memory MCP dependencies
 qdrant-client>=1.20.0
-sentence-transformers>=2.2.0
+sentence-transformers>=5.6.0
 # Match root requirements.txt — F07 (review 2026-12-03): this exact pin used to
 # lag the root (4.0.0 vs 4.2.3), so `requirements_manager.py install` (which
 # pip-installs each file in turn) silently DOWNGRADED fastmcp. Keep in sync.

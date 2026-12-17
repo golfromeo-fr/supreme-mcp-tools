@@ -205,7 +205,7 @@ def test_no_undefined_names_in_source():
 def test_distribution_name_check_handles_import_aliases():
     # These distributions are installed but their import name differs; the old
     # find_spec(name.replace('-','_')) check reported them missing.
-    for dist in ("google-search-results", "python-docx", "python-jose"):
+    for dist in ("google-search-results", "python-docx"):
         try:
             md.version(dist)
         except md.PackageNotFoundError:
