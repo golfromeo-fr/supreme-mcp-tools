@@ -48,9 +48,9 @@ Env knobs: `STARTLAUNCHER_TOOLS`, `STARTLAUNCHER_ENGINE`,
 Dependency sync: before `exec`, startlauncher runs
 `python3 requirements_manager.py sync`. It hashes every `requirements.txt`
 manifest (content + relative path) plus the active interpreter and compares
-against the gitignored `.deps_state.json`. Matching fingerprint → one
-`[deps] up to date: N manifests unchanged` status line and no pip/network
-work. Changed (e.g. after `git pull`, branch
+against the gitignored `.deps_state.json`. Matching fingerprint → a short
+`[deps]` boxed status (UP TO DATE, manifest/package counts, interpreter, last
+sync time) and no pip/network work. Changed (e.g. after `git pull`, branch
 switch, or a manual manifest edit) → one `pip install -r <all manifests>`
 call (CPU-safe combined resolution), then state is updated on success only.
 Skipped inside containers (`/.dockerenv`, `/run/.containerenv`), with

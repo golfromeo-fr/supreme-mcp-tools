@@ -16,11 +16,13 @@ Usage:
 import contextlib
 import hashlib
 import json
+import os
 import platform
 import subprocess
 import sys
 import re
 import argparse
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from collections import defaultdict
@@ -112,7 +114,7 @@ def _state_matches(state: dict | None, fingerprint: str) -> bool:
     )
 
 
-def _write_state(root: Path, fingerprint: str, manifests: list[str]) -> None:
+def _write_state(root: Path, fingerprint: str, manifests: list[str]) -> dict:
     state = {
         "fingerprint": fingerprint,
         "interpreter": _interpreter_info(),
@@ -122,6 +124,7 @@ def _write_state(root: Path, fingerprint: str, manifests: list[str]) -> None:
     tmp = root / (STATE_FILE + ".tmp")
     tmp.write_text(json.dumps(state, indent=2) + "\n")
     tmp.replace(root / STATE_FILE)
+    return state
 
 
 @contextlib.contextmanager
@@ -185,6 +188,75 @@ def _warn_if_cuda_torch() -> None:
     )
 
 
+_ANSI = {
+    "reset": "\033[0m",
+    "bold": "\033[1m",
+    "dim": "\033[2m",
+    "cyan": "\033[36m",
+    "green": "\033[32m",
+    "yellow": "\033[33m",
+    "red": "\033[31m",
+}
+_BOX_WIDTH = 64
+
+
+def _colorize(text: str, *styles: str, stream=None) -> str:
+    """ANSI-colored text only on an interactive TTY (NO_COLOR respected)."""
+    stream = stream or sys.stdout
+    if os.environ.get("NO_COLOR") or not getattr(stream, "isatty", lambda: False)():
+        return text
+    return "".join(_ANSI[s] for s in styles) + text + _ANSI["reset"]
+
+
+def _deps_print(text: str, *styles: str, stream=None) -> None:
+    stream = stream or sys.stdout
+    print(_colorize(text, *styles, stream=stream), file=stream, flush=True)
+
+
+def _deps_header(stream=None) -> None:
+    title = "Dependency check"
+    dashes = _BOX_WIDTH - len(f"╭─ {title} ")
+    _deps_print(f"[deps] ╭─ {title} " + "─" * dashes, "cyan", "bold", stream=stream)
+
+
+def _deps_line(text: str, *styles: str, stream=None) -> None:
+    _deps_print(f"[deps] │ {text}", *styles, stream=stream)
+
+
+def _deps_footer(stream=None) -> None:
+    _deps_print(f"[deps] ╰" + "─" * (_BOX_WIDTH - 1), "cyan", stream=stream)
+
+
+def _count(n: int, noun: str) -> str:
+    return f"{n} {noun}{'' if n == 1 else 's'}"
+
+
+def _distinct_package_count(reqs: list[Path]) -> int:
+    names = set()
+    for path in reqs:
+        for entry in parse_requirements(path):
+            if entry["type"] == "package":
+                names.add(entry["name"])
+    return len(names)
+
+
+def _fmt_synced_at(raw: str | None) -> str:
+    if not raw:
+        return "never"
+    try:
+        dt = datetime.fromisoformat(raw)
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC")
+    except ValueError:
+        return raw
+
+
+def _interpreter_label() -> str:
+    info = _interpreter_info()
+    return f"Python {info['python']} at {info['executable']}"
+
+
 def sync_requirements(root: Path | None = None, force: bool = False,
                       verbose: bool = False) -> int:
     """Install dependencies only when the manifests (or interpreter) changed.
@@ -193,7 +265,7 @@ def sync_requirements(root: Path | None = None, force: bool = False,
     found by find_requirements() plus the active interpreter. The state file
     is written only after a successful install, so a failed sync retries on
     the next run. A matching state is a no-op (no pip call, no network) that
-    still prints a one-line status so the check is visible in startlauncher's
+    still prints a status block so the check is visible in startlauncher's
     early output. Returns the exit code (0 = ok).
     """
     root = root or PROJECT_ROOT
@@ -201,23 +273,40 @@ def sync_requirements(root: Path | None = None, force: bool = False,
     state_path = root / STATE_FILE
     with _sync_lock(root):
         fingerprint = compute_fingerprint(root)
-        matched = _state_matches(_load_state(state_path), fingerprint)
+        state = _load_state(state_path)
+        matched = _state_matches(state, fingerprint)
+        counts = (f"{_count(len(reqs), 'manifest')} "
+                  f"({_count(_distinct_package_count(reqs), 'package')})")
+        fp_short = fingerprint[:8]
         if not force and matched:
-            print(f"[deps] up to date: {len(reqs)} manifests unchanged "
-                  f"(fingerprint {fingerprint[:8]})", flush=True)
+            _deps_header()
+            _deps_line(f"✓ UP TO DATE — {counts} unchanged · fingerprint {fp_short}",
+                       "green", "bold")
+            _deps_line(f"  interpreter: {_interpreter_label()}", "dim")
+            _deps_line(f"  last synced: {_fmt_synced_at(state.get('synced_at'))}",
+                       "dim")
+            _deps_footer()
             return 0
-        reason = "forced" if matched else "manifests or interpreter changed"
-        print(f"[deps] {reason} (fingerprint {fingerprint[:8]}) — "
-              f"syncing {len(reqs)} manifests ...", flush=True)
+        reason = "forced reinstall" if matched else "manifests or interpreter changed"
+        _deps_header()
+        _deps_line(f"⟳ SYNCING — {reason} · {counts} · fingerprint {fp_short}",
+                   "yellow", "bold")
+        _deps_line(f"  interpreter: {_interpreter_label()}", "dim")
+        started = time.monotonic()
         result = _install_all(root, verbose=verbose)
         if result.returncode != 0:
-            print(f"[deps] ERROR: sync failed (pip exited {result.returncode})", file=sys.stderr)
-            print("       state not updated; retry: python3 requirements_manager.py sync --force",
-                  file=sys.stderr)
+            _deps_line(f"✗ SYNC FAILED — pip exited {result.returncode}; state not updated",
+                       "red", "bold", stream=sys.stderr)
+            _deps_line("  retry: python3 requirements_manager.py sync --force",
+                       "dim", stream=sys.stderr)
+            _deps_footer(stream=sys.stderr)
             return result.returncode or 1
         _write_state(root, fingerprint, [p.relative_to(root).as_posix() for p in reqs])
         _warn_if_cuda_torch()
-        print(f"[deps] synced: {len(reqs)} manifests", flush=True)
+        elapsed = time.monotonic() - started
+        _deps_line(f"✓ SYNCED — {counts} in {elapsed:.1f}s · fingerprint {fp_short}",
+                   "green", "bold")
+        _deps_footer()
         return 0
 
 

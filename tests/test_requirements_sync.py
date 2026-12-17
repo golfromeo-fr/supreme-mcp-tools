@@ -80,9 +80,15 @@ def test_fingerprint_changes_on_content_add_and_remove(project):
     assert rm.compute_fingerprint(project) == fp_content
 
 
-def test_first_sync_installs_all_manifests_in_one_pip_call(project, calls):
+def test_first_sync_installs_all_manifests_in_one_pip_call(project, calls, capsys):
     rc = rm.sync_requirements(project)
     assert rc == 0
+    out = capsys.readouterr().out
+    assert "[deps] ╭─ Dependency check " in out
+    assert "SYNCING — manifests or interpreter changed" in out
+    assert "✓ SYNCED — 2 manifests (3 packages) in " in out
+    assert "interpreter: Python " in out
+    assert "[deps] ╰" in out
     assert len(calls) == 1, calls
     cmd = calls[0][0]
     assert cmd[:4] == [sys.executable, "-m", "pip", "install"]
@@ -105,8 +111,11 @@ def test_second_sync_is_noop_and_logs_status(project, calls, capsys):
     assert rm.sync_requirements(project) == 0
     assert calls == []
     out = capsys.readouterr()
-    assert out.out.strip().startswith(
-        "[deps] up to date: 2 manifests unchanged (fingerprint ")
+    assert "[deps] ╭─ Dependency check " in out.out
+    assert "✓ UP TO DATE — 2 manifests (3 packages) unchanged · fingerprint " in out.out
+    assert "interpreter: Python " in out.out
+    assert "last synced: " in out.out
+    assert "[deps] ╰" in out.out
     assert out.err == ""
 
 
@@ -180,3 +189,12 @@ def test_state_file_is_gitignored():
     ignore = (PROJECT_ROOT / ".gitignore").read_text()
     for name in (".deps_state.json", ".deps_state.json.tmp", ".deps_state.lock"):
         assert name in ignore, name
+
+
+def test_colorize_only_on_tty_and_respects_no_color(monkeypatch):
+    tty = types.SimpleNamespace(isatty=lambda: True)
+    pipe = types.SimpleNamespace(isatty=lambda: False)
+    assert "\033[" in rm._colorize("x", "green", stream=tty)
+    assert rm._colorize("x", "green", stream=pipe) == "x"
+    monkeypatch.setenv("NO_COLOR", "1")
+    assert rm._colorize("x", "green", stream=tty) == "x"
