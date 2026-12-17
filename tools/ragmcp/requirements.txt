@@ -25,7 +25,7 @@ python-dotenv>=1.2.4
 # setuptools<82 ceiling that blocked setuptools security updates).
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.16.0
-sentence-transformers>=5.6.0
+sentence-transformers>=6.3.0
 numpy>=2.5.5
 scikit-learn>=1.10.0
 
