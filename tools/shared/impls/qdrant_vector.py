@@ -80,7 +80,12 @@ def _to_qdrant_point(p: PointStruct) -> qm.PointStruct:
     vector = p.vector
     if p.sparse_vector is not None:
         if isinstance(vector, list):
-            vector = {"dense": vector}
+            # N2 (review 2026-12-03): an EMPTY dense list means "no dense
+            # vector" (sparse-only collections, e.g. ragmcp SPARSE_ONLY_MODE and
+            # the indexer's metadata point). Emitting {"dense": []} named a
+            # vector the collection does not have — the server rejected every
+            # such upsert ("Not existing vector name error: dense").
+            vector = {"dense": vector} if vector else {}
         elif not isinstance(vector, dict):
             vector = {"dense": vector}
         vector["sparse"] = qm.SparseVector(
@@ -291,15 +296,15 @@ class QdrantVectorStore:
         qf = _to_qdrant_filter(filter)
 
         if _NATIVE_HYBRID:
-            qv = qm.NamedVector(name="dense", vector=dense)
-            qsv = qm.NamedSparseVector(
-                name="sparse",
-                vector=qm.SparseVector(indices=sparse.indices, values=sparse.values),
-            )
+            # N3 (review 2026-12-03): qdrant-client 1.20 has no NamedVector /
+            # NamedSparseVector — the old code raised AttributeError on this
+            # branch. query_points() takes the raw vector + `using=<name>`;
+            # a {name: vector} dict is NOT accepted inside Prefetch.
+            qsv = qm.SparseVector(indices=sparse.indices, values=sparse.values)
             res = self._client.query_points(
                 collection_name=collection,
                 prefetch=[
-                    Prefetch(query=qv, using="dense", limit=limit * 2),
+                    Prefetch(query=dense, using="dense", limit=limit * 2),
                     Prefetch(query=qsv, using="sparse", limit=limit * 2),
                 ],
                 query=FusionQuery(fusion=Fusion.RRF),

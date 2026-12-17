@@ -1,9 +1,11 @@
 # Memory MCP dependencies
-qdrant-client>=1.7.0
-sentence-transformers>=2.2.0
-# Match root requirements.txt (stable fastmcp 4)
-fastmcp==4.0.0
-pydantic>=2.12.0
-python-dotenv>=1.0.0
-boto3>=1.28.0
-psycopg[binary]>=3.1.0
+qdrant-client>=1.20.1
+sentence-transformers>=6.3.0
+# Match root requirements.txt — F07 (review 2026-12-03): this exact pin used to
+# lag the root (4.0.0 vs 4.2.3), so `requirements_manager.py install` (which
+# pip-installs each file in turn) silently DOWNGRADED fastmcp. Keep in sync.
+fastmcp==4.2.10
+pydantic>=2.14.0
+python-dotenv>=1.2.4
+boto3>=1.45.3
+psycopg[binary]>=3.3.10

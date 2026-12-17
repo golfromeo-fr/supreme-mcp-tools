@@ -772,9 +772,14 @@ def _condition_to_sql(c: FieldCondition, payload_col: str, negated: bool) -> tup
     """
     key = c.key
     # Sanitize key for SQL embedding (strict ASCII bareword — str.isalnum()
-    # alone admits Unicode letters like "café" into the json path)
+    # alone admits Unicode letters like "café" into the json path).
+    # F27 (review 2026-12-03): the old code returned ("", []) here, silently
+    # DROPPING the condition — a `must` filter then ran UNFILTERED (fail-open).
+    # Fail loudly instead so an untranslatable filter never widens results.
     if not re.fullmatch(r"[A-Za-z0-9_]+", key):
-        return "", []  # skip unsafe keys
+        raise ValueError(
+            f"Unsupported Turso vector filter key {key!r}: must be an ASCII "
+            "bareword ([A-Za-z0-9_]+)")
 
     if c.range_:
         parts = []

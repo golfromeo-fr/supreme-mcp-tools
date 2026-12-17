@@ -309,3 +309,81 @@ class TestLaneAwareExport:
         # and the sanitized aliases are NOT what callers see
         assert "memory_store" not in listed
         assert "memory_store_local_bge_m3_1024" not in listed
+
+
+class TestSqlImportKeepsLifecycle:
+    """N5 (review 2026-12-03).
+
+    ``bulk_upsert`` wrote the 11 fields of a FRESH store, so every migrated
+    memory came back with ``created_at = now`` and ``usage_count = 0``:
+    getMemory reported wrong dates, and decay_memories (which ANDs on age)
+    could not expire anything for another full TTL. The export already
+    carried the values — the import dropped them.
+    """
+
+    OLD = "2025-11-01T12:00:00Z"          # ~400 days before the review
+    TOUCHED = "2025-11-10T08:00:00Z"
+
+    def _seeded_source(self):
+        from shared.impls.turso_sql import TursoSqlStore
+        src = TursoSqlStore(url="file::memory:")
+        src.upsert_memory("uuid-life", "old note about flask", "concept", "agent_action",
+                          ["flask"], None, None, "agent-1", "low", "auto-delete")
+        # set the lifecycle columns directly — NOT through the code under test
+        src.execute(
+            "UPDATE memories SET usage_count = ?, created_at = ?, last_accessed = ? WHERE id = ?",
+            (7, self.OLD, self.TOUCHED, "uuid-life"),
+        )
+        return src
+
+    def _round_trip(self, tmp_path, monkeypatch, src):
+        import argparse
+        import shared.migrate_store as ms
+        jsonl = str(tmp_path / "sql.jsonl")
+        monkeypatch.setattr(ms, "_resolve_backend", lambda spec: (src, None))
+        ms.cmd_export(argparse.Namespace(backend="turso+turso", out=jsonl, progress_every=None))
+        from shared.impls.turso_sql import TursoSqlStore
+        dst = TursoSqlStore(url="file::memory:")
+        monkeypatch.setattr(ms, "_resolve_backend", lambda spec: (dst, None))
+        ms.cmd_import(argparse.Namespace(backend="turso+turso", **{"in": jsonl},
+                                         progress_every=None, backup_before=False))
+        return dst
+
+    def test_turso_round_trip_restores_lifecycle_columns(self, tmp_path, monkeypatch):
+        import shared.tidy_state
+        monkeypatch.setattr(shared.tidy_state, "clear_state", lambda: None)
+        dst = self._round_trip(tmp_path, monkeypatch, self._seeded_source())
+        # read with execute(): get_memory() bumps usage_count / last_accessed
+        row = dst.execute(
+            "SELECT usage_count, created_at, last_accessed FROM memories WHERE id = ?",
+            ("uuid-life",),
+        ).fetchone()
+        assert tuple(row) == (7, self.OLD, self.TOUCHED)
+
+    def test_migrated_memory_is_still_decay_eligible(self, tmp_path, monkeypatch):
+        import shared.tidy_state
+        monkeypatch.setattr(shared.tidy_state, "clear_state", lambda: None)
+        dst = self._round_trip(tmp_path, monkeypatch, self._seeded_source())
+        # 400 days old, used 7 times, non-permanent → past TTL: must expire
+        assert dst.decay_memories(ttl_days=30, min_usage_count=10) == 1
+        assert dst.get_all_memory_ids() == []
+
+    def test_pg_restore_statement_shape(self):
+        """No PG in the suite: pin the statement the PG impl will send."""
+        import contextlib
+        from shared.impls.postgres_sql import PostgresSqlStore
+        sent = []
+
+        class _Conn:
+            def execute(self, sql, params):
+                sent.append((sql, params))
+
+        store = PostgresSqlStore.__new__(PostgresSqlStore)
+        store._pool = type("_Pool", (), {"connection": lambda self: contextlib.nullcontext(_Conn())})()
+        store._restore_lifecycle("abc", {
+            "usage_count": 3, "created_at": "2026-01-02 03:04:05+00:00", "last_accessed": None})
+        assert sent == [(
+            "UPDATE memories SET usage_count = %s, created_at = %s::timestamptz, "
+            "last_accessed = %s::timestamptz WHERE id = %s::uuid",
+            (3, "2026-01-02 03:04:05+00:00", None, "abc"),
+        )]

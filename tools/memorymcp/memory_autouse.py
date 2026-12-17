@@ -170,6 +170,7 @@ async def getMetaDecisions(query: str, k: int = 5, priority: str = "A") -> str:
 def _patch_memory_system_prompt():
     try:
         import memory_tools
+        from memory_core import mcp
     except Exception as e:
         logger.debug(f"Could not import memory_tools to patch: {e}")
         return
@@ -186,8 +187,31 @@ def _patch_memory_system_prompt():
         return AUTOUSE_POLICY_POINTER + body
 
     patched_get_memory_system_prompt._autouse_patched = True
+    patched_get_memory_system_prompt.__name__ = "getMemorySystemPrompt"
+    patched_get_memory_system_prompt.__doc__ = getattr(original, "__doc__", None)
+
+    # F14 (review 2026-12-03): rebinding the module attribute alone did NOT
+    # change the tool already registered on the FastMCP instance — @mcp.tool()
+    # captured the original fn at decoration time, so the SERVED tool never
+    # prepended the pointer (proven on fastmcp 4.2.3). Replace the registered
+    # FunctionTool's fn so the served result carries the pointer. Tools live in
+    # _local_provider._components (fastmcp 4.2.3); this is synchronous, so it is
+    # safe at import time. The module rebind is kept for direct in-process calls.
+    replaced = False
+    try:
+        for comp in mcp._local_provider._components.values():
+            if getattr(comp, "name", None) == "getMemorySystemPrompt" and hasattr(comp, "fn"):
+                comp.fn = patched_get_memory_system_prompt
+                replaced = True
+                break
+    except Exception as e:
+        logger.debug(f"could not replace registered getMemorySystemPrompt fn: {e}")
+
     memory_tools.getMemorySystemPrompt = patched_get_memory_system_prompt
-    logger.info("getMemorySystemPrompt patched with auto-use policy pointer")
+    if replaced:
+        logger.info("getMemorySystemPrompt patched with auto-use policy pointer (registered tool updated)")
+    else:
+        logger.warning("getMemorySystemPrompt auto-use pointer NOT applied to the registered tool")
 
 
 _patch_memory_system_prompt()

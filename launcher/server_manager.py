@@ -218,13 +218,35 @@ class ServerManager:
                         )
                 except BaseException:
                     task.cancel()
+                    # U01 (review 2026-12-03): stop the already-serving mgmt
+                    # server too. Cancelling only the MCP task left the 81xx
+                    # socket bound for the process lifetime on a failed start.
+                    try:
+                        await mgmt_server.stop()
+                    except Exception:
+                        pass
                     raise
             
             # Assign to dicts only after successful startup to avoid
             # zombie state if mgmt_server.start() raises.
             self.servers[tool_name] = instance
             self.tasks[tool_name] = task
-            
+
+            # F26 (review 2026-12-03): detect an MCP bind failure that raced past
+            # the port probe. _run_server raises into the task; without this check
+            # start_server reported success while the tool port was actually dead
+            # (the exception was never retrieved). Give the task a moment to bind,
+            # then surface a startup failure if it already died.
+            await asyncio.sleep(0.05)
+            if task.done() and not task.cancelled():
+                exc = task.exception()
+                if exc is not None:
+                    raise ServerStartupError(
+                        f"MCP server for {tool_name} failed to start on port {port}",
+                        tool_name=tool_name,
+                        port=port,
+                    ) from exc
+
             logger.info(f"Server for {tool_name} starting on port {port}")
             return instance
         

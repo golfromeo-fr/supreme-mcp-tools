@@ -1,26 +1,32 @@
 # MCP Launcher Requirements
 
 # Core MCP framework
-# fastmcp 4 (2026-07-28 protocol era) — stable 4.0.0 (PyPI 2026-08-31), bumped from
-# the 4.0.0b3 beta of the 2026-08-24 user-approved early rollout. Validated per the
-# step-9 follow-up: Q6 session-flush check + full suite green on 4.0.0 in a fresh
-# venv (plans/mcp-2026-07-28-stateless-upgrade.md).
-# fastmcp 4 pulls mcp 2.x + starlette 1.x + pydantic 2.x transitively and no longer
-# depends on fastapi (fastapi below stays for the launcher's FastAPI-tool validation).
-fastmcp==4.0.0
-mcp==2.0.0
+# fastmcp 4 (2026-07-28 protocol era) — 4.2.10 (2026-12-17; 4.2.3 → 4.2.10
+# validated full suite 1344/0/20). 4.2.7-4.2.10 note: loopback Host/Origin 421
+# (run() only — the repo builds apps via http_app()), DocketEventLog rename,
+# email-validator moved to [client] extra, code-mode call_tool clash errors —
+# none touch this repo (no run() loopback, DocketEventLog, EmailStr or CodeMode
+# usage). History: 4.0.0 stable (2026-08-31) → 4.2.3 (2026-11-21) → 4.2.10.
+# 4.2 breaking changes (py3.11 min, Skills API rework)
+# do not touch this repo (py3.13 host, no Skills usage).
+# fastmcp 4.2 pulls mcp>=2.3.0 + starlette 1.x + pydantic 2.x transitively and no
+# longer depends on fastapi (fastapi below stays for the launcher's FastAPI-tool
+# validation).
+fastmcp==4.2.10
+mcp==2.3.0
 
 # Web server
-uvicorn[standard]>=0.30.0
-# starlette>=1.0.1 is forced by fastmcp-slim[server]. Pin the floor so a
-# fresh install doesn't accidentally land on the old 0.x line.
-starlette>=1.0.1
+uvicorn[standard]>=0.58.0
+# starlette>=1.10 tested 2026-11-21 with fastmcp 4.2.3 (floor 1.0.1 still forced
+# by fastmcp-slim[server]; raised to the tested line).
+starlette>=1.10.0
 # fastapi is OUR direct dep (launcher validation tier), not fastmcp's anymore.
-# Floor 0.133 = first line that tolerates starlette>=1.0.
-fastapi>=0.133.0
+# 0.168.2 tested 2026-12-17 (full suite); nicegui 4.2.0's own minimum is still
+# 0.143.1 (F32 had pinned the tested line earlier).
+fastapi>=0.168.2
 
 # HTTP client
-httpx>=0.27.0
+httpx>=0.29.0
 
 # UTCP dialect client (2026-11-04) — the tool SERVERS never import this
 # (the /utcp endpoints are pure starlette); it is the reference CLIENT for
@@ -31,43 +37,66 @@ utcp==1.2.0
 utcp-http==1.1.15
 
 # Management UI (NiceGUI)
-nicegui==3.16.0
+# 4.0.0 (2026-11-21): major bump validated — full suite green incl. the
+# pod-UI forged-cookie smoke tests; repo greps clean against the 4.0
+# breaking-change list (no nicegui.testing, kebab-case props only, no
+# run.cpu_bound, no None-checks on cleared ui.input values). Requires
+# fastapi>=0.143.1 (now resolved transitively) and Python 3.11+.
+# 4.2.0 (2026-12-17): minor bump validated — full suite green. 4.1/4.2
+# changes touching repo code: ui.number formatting no longer rounds the stored
+# value (call sites given explicit precision= to keep integer / 2-dp storage);
+# orjson dep replaced by meteorjson; no API removals.
+nicegui==4.2.0
 aiohttp>=3.9.0
 
-# WebSocket support
-websockets>=12.0
+# WebSocket support (used via uvicorn[standard]; no direct imports)
+# 17.4 tested 2026-12-17 — 17.0 requires Python 3.11+ (repo runs 3.13) and
+# uvicorn 0.58 accepts websockets>=13.0.
+websockets>=17.4
 
 # Configuration
-# pydantic 2.12 is fastmcp 4's floor (stable 4.0.0 resolves pydantic 2.13.x transitively)
-pydantic>=2.12.0
-pydantic-settings>=2.1.0
-python-dotenv>=1.0.0
+# pydantic 2.14 tested 2026-11-21 with fastmcp 4.2.3 (fastmcp floor is 2.12)
+pydantic>=2.14.0
+# pydantic-settings 2.14.2 fixes CVE-2026-58203 (2026-12-17 audit; 2.16.4 tested)
+pydantic-settings>=2.14.2
+python-dotenv>=1.2.4
 
 # Database support (for SQLite persistence)
 aiosqlite>=0.19.0
 
 # Security
-python-jose[cryptography]>=3.3.0
-passlib[bcrypt]>=1.7.4
-python-multipart>=0.0.6
+# python-jose removed 2026-12-17: zero imports in the tree, no fix released
+# for PYSEC-2026-4298; password hashing is stdlib hashlib.pbkdf2_hmac
+# (tools/shared/users_store.py).
+# passlib 1.9.x is the community continuation (published as libpass for
+# 1.7.5-1.9.4, back under passlib from 1.9.5; supports bcrypt 5.x).
+# 1.9.6 tested 2026-12-17.
+passlib[bcrypt]>=1.9.6
+python-multipart>=0.0.36
 
 # Monitoring and observability
-prometheus-client>=0.19.0
-structlog>=23.2.0
+prometheus-client>=0.27.0
+# 26.1.0 tested 2026-12-17 (26.0 drops Python 3.8/3.9; no direct imports in
+# repo code today)
+structlog>=26.1.0
 
 # Utilities
-click>=8.1.0
+click>=8.5.1
 rich>=13.7.0
 
 # Testing
-pytest>=7.4.0
-pytest-asyncio>=0.23.0
+# pytest 9.0.3 fixes PYSEC-2026-1845 (2026-12-17 audit; 9.2.0 tested)
+pytest>=9.0.3
+pytest-asyncio>=1.5.0
 pytest-cov>=4.1.0
 
 # Tool-specific dependencies — the default six-tool set needs these:
-oracledb>=1.0.0             # databasemcp (Oracle dialect; needed at import)
+# 26.2.0 tested 2026-12-17 (year-based major scheme since 26.0; thin-mode
+# makedsn/create_pool/POOL_GETMODE_WAIT unchanged; oracle.py uses no removed
+# LOB / thick-client APIs)
+oracledb>=26.2.0           # databasemcp (Oracle dialect; needed at import)
 psutil>=5.9.0               # ragmcp indexing process introspection
-qdrant-client>=1.7.0        # memorymcp + ragmcp vector backend (Phase 2)
+qdrant-client>=1.20.1       # memorymcp + ragmcp vector backend (1.20.1 tested 2026-12-17)
 # beautifulsoup4>=4.12.0
 google-search-results>=2.4.2   # webmcp google_search_api — provides the `serpapi` module (GoogleSearch); host venv had it, pod image lacked it (2026-09-29 sweep). NOTE: NOT the PyPI `serpapi` package — 1.x dropped GoogleSearch
 
@@ -79,14 +108,17 @@ google-search-results>=2.4.2   # webmcp google_search_api — provides the `serp
 libsql-experimental==0.0.55
 
 # PostgreSQL backend (used by PostgresSqlStore + PostgresVectorStore/pgvector)
-psycopg[binary]>=3.1.0
-psycopg-pool>=3.1.0
+psycopg[binary]>=3.3.10
+psycopg-pool>=3.3.4
 
 # convertermcp (default tool since 2026-09-10 — DOCX to text)
 python-docx>=1.1.0
 
 # databasemcp (optimize_sql_with_ai calls an OpenAI-compatible API)
-openai>=1.30.0
+# 3.72.0 tested 2026-12-17 (chat.completions smoke against a local stub).
+# 2.x changed only Responses-API output types; 3.x defaults to HTTPX2 — this
+# repo only uses OpenAI(api_key, base_url) + chat.completions.create.
+openai>=3.72.0
 
 # LOCAL embeddings (EMBEDDING_PROVIDER=local, BAAI/bge-m3) — the default
 # provider; heavy (torch) but the work env must match the host behavior
@@ -97,11 +129,14 @@ openai>=1.30.0
 # installs `torch --index-url .../whl/cpu` BEFORE this file, which satisfies
 # the transitive dep. If you add another torch-dependent line ABOVE
 # sentence-transformers, re-check that ordering.
-sentence-transformers>=3.0.0
-tiktoken>=0.7.0
+# 5.6.0 fixed PYSEC-2026-4164; 6.3.0 tested 2026-12-17 (v6 needs torch 2.2+,
+# transformers 5.x, huggingface_hub 1.x+ — all met; v5 method names still work
+# with deprecation warnings; bge-base + bge-m3 offline encode smokes green)
+sentence-transformers>=6.3.0
+tiktoken>=0.14.0
 
 # memorymcp artifact S3/MinIO backend (S3_ENDPOINT/S3_ACCESS_KEY/S3_SECRET_KEY)
-boto3>=1.34.0
+boto3>=1.45.3
 
 # Optional: Redis for distributed deployment
 # redis>=5.0.0

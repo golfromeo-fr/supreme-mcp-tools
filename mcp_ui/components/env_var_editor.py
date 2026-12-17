@@ -154,6 +154,7 @@ def _toggle_edit(
                     min=var.minimum,
                     max=var.maximum,
                     format="%d",
+                    precision=0,  # nicegui 4.2: format alone no longer rounds
                 ).classes("w-full")
             elif var_type == "number":
                 float_val = None
@@ -173,6 +174,7 @@ def _toggle_edit(
                     min=var.minimum,
                     max=var.maximum,
                     format="%.2f",
+                    precision=2,  # nicegui 4.2: format alone no longer rounds
                 ).classes("w-full")
             elif var.secret:
                 input_field = ui.input(

@@ -69,6 +69,31 @@ class SqlStore(Protocol):
     def execute(self, sql: str, params: tuple = ()) -> Any: ...
 
 
+def lifecycle_fields(row: dict) -> dict:
+    """Lifecycle columns of an exported memory row that ``upsert_memory()``
+    does not write (N5, review 2026-12-03).
+
+    ``bulk_upsert`` used to hand a migration import the same 11 fields as a
+    fresh store, so every migrated memory came back with ``created_at = now``
+    and ``usage_count = 0``: wrong dates in getMemory, and decay_memories (AND
+    on age) immune to the whole corpus for another full TTL.
+
+    Only keys PRESENT in the row are returned, so an import of partial rows
+    leaves the store defaults alone. The keys double as the SQL column names —
+    they come from this whitelist, never from the row.
+    """
+    out: dict = {}
+    if row.get("usage_count") is not None:
+        try:
+            out["usage_count"] = int(row["usage_count"])
+        except (TypeError, ValueError):
+            pass
+    for key in ("created_at", "last_accessed"):
+        if key in row:
+            out[key] = row[key]
+    return out
+
+
 # ---------------------------------------------------------------------------
 # No-op fallback
 # ---------------------------------------------------------------------------

@@ -77,10 +77,9 @@ class TestQdrantQueryTextKwarg:
     def test_query_hybrid_accepts_query_text(self, qdrant_store, monkeypatch):
         """query_hybrid must accept query_text=... and still fuse dense+sparse.
 
-        Uses the Python-side RRF fallback (``_NATIVE_HYBRID = False``) because
-        the Qdrant local file mode doesn't support the server-side
-        Prefetch/FusionQuery API. The fallback is the real code path for
-        qdrant-client <1.7.
+        Forces the Python-side RRF fallback (``_NATIVE_HYBRID = False``) — the
+        code path for qdrant-client <1.7. It is NOT the production path on the
+        pinned client: see TestQdrantHybridNativeBranch for the branch that is.
         """
         import shared.impls.qdrant_vector as qv_mod
         monkeypatch.setattr(qv_mod, "_NATIVE_HYBRID", False)
@@ -120,3 +119,75 @@ class TestQdrantQueryTextKwarg:
         assert len(results) == 2
         assert results[0].payload.get("label") == "near"
         assert results[0].score > results[1].score
+
+
+def _seed_hybrid(store, name):
+    """Three points: 'both' tops the dense AND the sparse list, the others
+    each match only one list / neither. Returns the (dense, sparse) query."""
+    store.ensure_collection(name, dense_dim=DIM, sparse=True)
+    store.upsert(name, [
+        PointStruct(id=_uid(1), vector=[0.9, 0.1, 0.1, 0.1], payload={"label": "both"},
+                    sparse_vector=SparseVector(indices=[5, 6], values=[1.0, 0.7])),
+        PointStruct(id=_uid(2), vector=[0.1, 0.9, 0.1, 0.1],
+                    payload={"label": "dense-far-sparse-near"},
+                    sparse_vector=SparseVector(indices=[5, 9], values=[1.0, 0.2])),
+        PointStruct(id=_uid(3), vector=[0.1, 0.1, 0.9, 0.1], payload={"label": "neither"},
+                    sparse_vector=SparseVector(indices=[77], values=[1.0])),
+    ])
+    return [0.9, 0.1, 0.1, 0.1], SparseVector(indices=[5, 6], values=[1.0, 0.7])
+
+
+class TestQdrantHybridNativeBranch:
+    """N3 (review 2026-12-03).
+
+    The Prefetch/Fusion branch is the one production takes on the pinned
+    qdrant-client (>= 1.7), but the only hybrid test forced
+    ``_NATIVE_HYBRID = False`` on the false premise that local mode can't do
+    server-side fusion. Untested, the branch kept calling NamedVector /
+    NamedSparseVector — which qdrant-client 1.20 no longer ships — so EVERY
+    production query_hybrid call raised AttributeError. These run it as-is.
+    """
+
+    def test_native_branch_is_the_one_under_test(self):
+        import shared.impls.qdrant_vector as qv_mod
+        assert qv_mod._NATIVE_HYBRID is True, "this class no longer covers the production branch"
+
+    def test_query_hybrid_native_branch_ranks(self, qdrant_store):
+        dense, sparse = _seed_hybrid(qdrant_store, "hy1")
+        results = qdrant_store.query_hybrid("hy1", dense, sparse, limit=3)
+        # RRF: a point topping both lists wins; one matching neither query loses.
+        assert [r.payload["label"] for r in results] == [
+            "both", "dense-far-sparse-near", "neither"]
+        scores = [r.score for r in results]
+        assert scores == sorted(scores, reverse=True)
+        assert all(isinstance(s, float) for s in scores)
+
+    def test_query_hybrid_native_branch_applies_filter(self, qdrant_store):
+        from shared.store_models import FieldCondition, Filter, MatchValue
+        dense, sparse = _seed_hybrid(qdrant_store, "hy2")
+        only = Filter(must=[FieldCondition(key="label", match=MatchValue(value="both"))])
+        results = qdrant_store.query_hybrid("hy2", dense, sparse, limit=3, filter=only)
+        assert [r.payload["label"] for r in results] == ["both"]
+        not_both = Filter(must_not=[FieldCondition(key="label", match=MatchValue(value="both"))])
+        results = qdrant_store.query_hybrid("hy2", dense, sparse, limit=3, filter=not_both)
+        assert [r.payload["label"] for r in results] == ["dense-far-sparse-near", "neither"]
+
+
+class TestQdrantSparseOnlyUpsert:
+    """N2 (review 2026-12-03).
+
+    A sparse-only point carries ``vector=[]`` (the indexer's SPARSE_ONLY_MODE
+    and migrate_store's import both build it that way). It used to be sent as
+    {"dense": [], "sparse": {...}} — naming a vector the collection does not
+    have, so the server rejected every such upsert.
+    """
+
+    def test_sparse_only_point_is_stored_and_found(self, qdrant_store):
+        qdrant_store.ensure_collection("sp1", dense_dim=None, sparse=True)
+        sparse = SparseVector(indices=[3, 4], values=[1.0, 0.5])
+        qdrant_store.upsert("sp1", [
+            PointStruct(id=_uid(1), vector=[], payload={"text": "def foo(): ..."},
+                        sparse_vector=sparse),
+        ])
+        hits = qdrant_store.query_sparse("sp1", sparse, limit=5)
+        assert [h.id for h in hits] == [_uid(1)]

@@ -15,6 +15,7 @@ from typing import Iterator, Iterable
 from datetime import datetime, timezone
 
 from shared.hashing import text_hash
+from shared.sql_store import lifecycle_fields
 from shared.text_search_utils import escape_fts5_query as _escape_fts5_query
 
 logger = logging.getLogger(__name__)
@@ -321,8 +322,11 @@ class TursoSqlStore:
                 )
             except Exception as e:
                 logger.debug(f"FTS5 delete-side sync skipped: {e}")
-            result = self._conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
-            return result.rowcount > 0
+            self._conn.execute("DELETE FROM memories WHERE id = ?", (memory_id,))
+            # U03 (review 2026-12-03): libsql's DELETE rowcount is unreliable
+            # (reports 0 for matched rows). The pre-SELECT found the row and the
+            # DELETE was issued, so report success rather than trusting rowcount.
+            return True
         except Exception as e:
             logger.error(f"Turso delete failed: {e}")
             return False
@@ -389,7 +393,12 @@ class TursoSqlStore:
                     "created_at": row[5],
                     "last_accessed": row[6],
                     "usage_count": row[7],
-                    "similarity": -row[8],  # S4: bm25 returns negative; negate to similarity
+                    # S4: bm25 returns negative; negate to similarity.
+                    # F42 (review 2026-12-03): emit sim_score (the key PG and
+                    # relevance_scorer use) so Turso text-search scores are not
+                    # all read as 0.0; keep "similarity" as an alias.
+                    "sim_score": -row[8],
+                    "similarity": -row[8],
                 }
                 # Parse JSON tags
                 try:
@@ -519,7 +528,11 @@ class TursoSqlStore:
                         d["provenance"] = {}
                     yield d
         except Exception as e:
+            # F41 (review 2026-12-03): re-raise so a mid-stream failure aborts the
+            # caller (e.g. migration export) instead of silently yielding a
+            # truncated corpus that imports as if complete.
             logger.error(f"Turso iter_all failed: {e}")
+            raise
 
     def bulk_upsert(self, rows: Iterable[dict]) -> int:
         """Bulk upsert memory records.
@@ -535,7 +548,7 @@ class TursoSqlStore:
                 text=row.get("text", ""),
                 memory_type=row.get("memory_type", "concept"),
                 source=row.get("source", "agent_action"),
-                tags=row.get("tags", []),
+                tags=row.get("tags") if isinstance(row.get("tags"), list) else [],
                 path=row.get("path"),
                 commit=row.get("commit"),
                 agent_id=row.get("agent_id"),
@@ -543,8 +556,20 @@ class TursoSqlStore:
                 retention_policy=row.get("retention_policy", "auto-delete"),
                 text_hash_override=row.get("text_hash"),
             )
+            fields = lifecycle_fields(row)
+            if fields:
+                self._restore_lifecycle(row.get("id", ""), fields)
             count += 1
         return count
+
+    def _restore_lifecycle(self, memory_id: str, fields: dict) -> None:
+        """Write back the exported usage_count / created_at / last_accessed
+        (keys are whitelisted by ``lifecycle_fields`` — safe to interpolate)."""
+        sets = ", ".join(f"{col} = ?" for col in fields)
+        self._conn.execute(
+            f"UPDATE memories SET {sets} WHERE id = ?",
+            tuple(fields.values()) + (str(memory_id),),
+        )
 
 
 # Inline schema for in-memory mode (when the .sql file isn't available).

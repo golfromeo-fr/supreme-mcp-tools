@@ -25,6 +25,14 @@ NAV = [
 def check(username: str, password: str) -> bool:
     stored_u = os.environ.get(ENV_USERNAME) or "admin"
     stored_p = os.environ.get(ENV_PASSWORD) or "admin"
+    # F09 (review 2026-12-03): refuse the DEFAULT admin/admin password on a
+    # non-loopback bind — this UI can erase pods and rm -rf bundles, and unlike
+    # mcp_ui it had no such refusal. Mirrors management_ui.try_login_user. An
+    # operator-set MCP_UI_PASSWORD is accepted on any bind.
+    if stored_p == "admin":
+        host = (os.environ.get("MCP_PODUI_HOST") or "127.0.0.1").strip()
+        if host not in ("127.0.0.1", "localhost", "::1", ""):
+            return False
     u_ok = hmac.compare_digest((username or "").encode(), stored_u.encode())
     p_ok = hmac.compare_digest((password or "").encode(), stored_p.encode())
     return u_ok and p_ok

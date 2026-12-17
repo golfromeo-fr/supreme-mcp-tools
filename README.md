@@ -101,8 +101,14 @@ INFO:     127.0.0.1:35188 - "POST /mcp HTTP/1.1" 200 OK
 ### Install Dependencies
 
 ```bash
-pip install -r requirements.txt
+python3 requirements_manager.py install   # all manifests, one CPU-safe pip resolution
 ```
+
+Use the manager rather than `pip install -r requirements.txt` alone: a root-only
+install resolves torch from PyPI (CUDA wheels) because the CPU index line lives
+in `tools/ragmcp/requirements.txt` and only applies when that manifest is part
+of the same pip invocation. `./startlauncher` also runs
+`requirements_manager.py sync` automatically when a manifest changed.
 
 ## Quick Start
 
@@ -570,7 +576,7 @@ If a tool is not discovered:
 ### Import Errors
 
 If you see import errors:
-1. Ensure all dependencies are installed: `pip install -r requirements.txt`
+1. Ensure all dependencies are installed: `python3 requirements_manager.py install`
 2. Check that tool-specific dependencies are installed
 3. Verify Python version compatibility (3.10+)
 

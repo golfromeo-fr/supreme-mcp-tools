@@ -75,10 +75,69 @@ def get_fetch_cache_hits(params: dict[str, Any]) -> dict[str, Any]:
 
 from tools.shared.utils import is_internal_url as _is_internal_url
 
-# KNOWN LIMITATION: DNS rebinding / TOCTOU — DNS is resolved twice (once here,
-# once by httpx). follow_redirects is limited to max_redirects=5 and the final
-# URL is checked after redirects, but per-redirect validation requires a custom
-# transport which is not yet implemented.
+
+class _InternalURLError(Exception):
+    """A (redirect) target resolved to an internal URL — blocked pre-send."""
+
+    def __init__(self, url: str):
+        self.url = url
+        super().__init__(url)
+
+
+async def _guard_internal_request(request: httpx.Request) -> None:
+    # F04 (review 2026-12-03): httpx fires the "request" event hook before
+    # EVERY request it sends, including each redirect hop. Validating here
+    # blocks an internal redirect target BEFORE the request goes out — the
+    # old post-hoc `response.url` check ran only after the side effect (a
+    # 307 had already POSTed the body to the internal target).
+    #
+    # MUST be `async`: httpx.AsyncClient invokes request hooks with
+    # `await hook(request)`. A plain def returns None and every request dies
+    # with "TypeError: object NoneType can't be used in 'await' expression" —
+    # which is exactly what the first version of this fix did to every
+    # fetch_url / post_url call (caught in review 2026-12-03; the original
+    # proof had only exercised the SYNC httpx.Client).
+    if _is_internal_url(str(request.url)):
+        raise _InternalURLError(str(request.url))
+
+
+# post_url has no max_size parameter; give it the same ceiling as fetch_url's
+# default. Before this it returned `response.text` with NO limit at all.
+_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
+
+
+async def _read_bounded(response: httpx.Response, max_size: int) -> bytes | None:
+    """Stream a (stream=True) response body, stopping as soon as it exceeds
+    `max_size`. Returns the body, or None when the cap was hit (the response is
+    closed either way). Uses aiter_bytes — iter_bytes is a SYNC generator — and
+    never touches private attributes (the first version set response._content).
+
+    Known residual: when httpx follows a redirect it reads THAT hop's body in
+    full itself (response.aread()) before the next request, so redirect bodies
+    (<= max_redirects=5) are not bounded by this cap — only the final response is.
+    """
+    chunks: list[bytes] = []
+    size = 0
+    async for chunk in response.aiter_bytes():
+        size += len(chunk)
+        if size > max_size:
+            await response.aclose()
+            return None
+        chunks.append(chunk)
+    await response.aclose()
+    return b"".join(chunks)
+
+
+def _decode(body: bytes, response: httpx.Response) -> str:
+    """Decode a bounded body the way httpx's .text would (charset from the
+    Content-Type header, else utf-8; never raises on bad bytes)."""
+    return body.decode(response.charset_encoding or "utf-8", errors="replace")
+
+
+# Remaining limitation: DNS rebinding / TOCTOU — DNS is resolved twice (once
+# by is_internal_url, once by httpx). Per-hop URL validation is now enforced
+# via the request hook above; pinning the resolved IP would close the rebinding
+# window but needs a custom transport.
 
 from tools.shared.cache import TTLCache, generate_cache_key
 
@@ -655,11 +714,28 @@ async def post_url(url: str, data: str | None = None, headers: dict | None = Non
     start_time = time.perf_counter()
 
     try:
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, max_redirects=5) as client:
-            response = await client.post(url, data=data, headers=headers)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=True, max_redirects=5,
+                                     event_hooks={"request": [_guard_internal_request]}) as client:
+            # F28 (finished in review): stream + cap like fetch_url. post_url used
+            # to return response.text with no limit at all.
+            # httpx 0.28 deprecates data=<str|bytes> (raw body): identical
+            # bytes on the wire via content=; non-raw data (form fields) stays.
+            body_kw = ({"content": data} if isinstance(data, (str, bytes))
+                       else {"data": data})
+            response = await client.send(
+                client.build_request("POST", url, headers=headers, **body_kw),
+                stream=True)
             if _is_internal_url(str(response.url)):
+                await response.aclose()
                 return "Error: Redirected to internal URL"
+            if response.status_code >= 400:
+                await response.aclose()
             response.raise_for_status()
+            body = await _read_bounded(response, _MAX_RESPONSE_BYTES)
+            if body is None:
+                webmcp_metrics["fetch_errors"] += 1
+                return (f"Error: Response size exceeds maximum allowed size "
+                        f"({_MAX_RESPONSE_BYTES:,} bytes).")
             logger.info(f"Successfully posted to URL: {url}")
             metadata_lines = ["## POST URL Results", f"- URL: {url}", f"- Status Code: {response.status_code}", f"- Content Type: {response.headers.get('content-type', 'unknown')}", f"- Timestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}"]
             if data:
@@ -679,7 +755,10 @@ async def post_url(url: str, data: str | None = None, headers: dict | None = Non
                     success=True, duration_ms=elapsed_ms
                 )
 
-            return metadata + response.text
+            return metadata + _decode(body, response)
+    except _InternalURLError:
+        webmcp_metrics["fetch_errors"] += 1
+        return "Error: Redirected to internal URL"
     except httpx.HTTPError as e:
         error_msg = f"HTTP error occurred while posting to URL {url}: {str(e)}"
         logger.error(error_msg)
@@ -778,17 +857,25 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
     try:
         _cache.cleanup_expired()
 
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=follow_redirects, headers=merged_headers, max_redirects=5, limits=httpx.Limits(max_connections=20, max_keepalive_connections=10)) as client:
-            response = await client.get(url)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=follow_redirects, headers=merged_headers, max_redirects=5, limits=httpx.Limits(max_connections=20, max_keepalive_connections=10),
+                                     event_hooks={"request": [_guard_internal_request]}) as client:
+            # F28 (review 2026-12-03): stream the body and abort as soon as it
+            # exceeds max_size, instead of materializing the whole response
+            # (a multi-GB body used to OOM the process before the size check).
+            response = await client.send(client.build_request("GET", url), stream=True)
             if _is_internal_url(str(response.url)):
+                await response.aclose()
                 webmcp_metrics["fetch_errors"] += 1
                 return "Error: Redirected to internal URL"
+            if response.status_code >= 400:
+                await response.aclose()
             response.raise_for_status()
 
-            content_size = len(response.content)
-            if content_size > max_size:
-                logger.warning(f"Content size {content_size} exceeds limit {max_size} for URL: {url}")
-
+            # F28: bounded stream via the shared helper (async aiter_bytes, no
+            # private response._content). See _read_bounded for the redirect caveat.
+            body = await _read_bounded(response, max_size)
+            if body is None:
+                logger.warning(f"Content size exceeds limit {max_size} for URL: {url}")
                 elapsed_ms = (time.perf_counter() - start_time) * 1000
                 webmcp_metrics["fetch_errors"] += 1
                 if fef_manager is not None:
@@ -796,10 +883,10 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
                         endpoint="tools/call", tool_name="fetch_url",
                         success=False, duration_ms=elapsed_ms
                     )
+                return f"Error: Content size exceeds maximum allowed size ({max_size:,} bytes)."
 
-                return f"Error: Content size ({content_size:,} bytes) exceeds maximum allowed size ({max_size:,} bytes)."
-
-            content = response.text
+            content_size = len(body)
+            content = _decode(body, response)
             content_type = response.headers.get("content-type", "").lower()
 
             metadata_lines = ["## Web Reader Results", f"- URL: {url}", f"- Content Type: {content_type}", f"- Status Code: {response.status_code}", f"- Content Size: {content_size:,} bytes", f"- Timestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}", f"- Format: {format}", f"- Include Images: {include_images}", f"- Include Tables: {include_tables}", f"- Include Links: {include_links}", f"- Start Index: {start_index}", f"- Max Length: {max_length:,} characters"]
@@ -809,13 +896,13 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
 
             if response_type == "json" or (response_type == "auto" and "application/json" in content_type):
                 try:
-                    json_data = response.json()
+                    json_data = json.loads(body)
                     content = json.dumps(json_data, indent=2)
                     if format == "markdown":
                         content = f"```json\n{content}\n```"
-                except json.JSONDecodeError:
+                except (json.JSONDecodeError, UnicodeDecodeError):
                     logger.warning(f"Failed to parse JSON response from {url}")
-                    content = response.text
+                    content = _decode(body, response)
                     if format == "markdown":
                         content = f"```\n{content}\n```"
             elif response_type == "html" or (response_type == "auto" and "text/html" in content_type):
@@ -863,6 +950,9 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
                 )
 
             return formatted_content
+    except _InternalURLError:
+        webmcp_metrics["fetch_errors"] += 1
+        return "Error: Redirected to internal URL"
     except httpx.TimeoutException:
         error_msg = f"Request timed out after {timeout} seconds"
         logger.error(f"Timeout error for URL {url}: {error_msg}")

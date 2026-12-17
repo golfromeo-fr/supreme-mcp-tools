@@ -166,6 +166,13 @@ async def disconnect_database(name: str) -> str:
     """Disconnect and remove a named database connection (refused while an
     interactive transaction is open on it)."""
     start_time = time.perf_counter()
+    # U08 (review 2026-12-03): admin-only — a non-admin could otherwise tear down
+    # another user's connection. Same discriminator as connect_database.
+    try:
+        _refuse_non_admin("disconnect_database")
+    except PermissionError as e:
+        _timing_update(start_time, "disconnect_database", False)
+        return f"Error: {e}"
     try:
         result = await asyncio.to_thread(REGISTRY.disconnect, name)
     except LookupError as e:
@@ -285,6 +292,11 @@ async def commit_transaction(tx_id: str) -> str:
     and releases its dedicated connection."""
     start_time = time.perf_counter()
     try:
+        # F06 (review 2026-12-03): commit was ungated — gate the tx's own
+        # connection and enforce ownership before finishing.
+        _entry = REGISTRY.locate_tx(tx_id)
+        _assert_preset_grant(_entry.name)
+        _assert_tx_owner(_entry)
         entry = await asyncio.to_thread(REGISTRY.finish_tx, tx_id, True)
     except Exception as e:
         _timing_update(start_time, "commit_transaction", False)
@@ -299,6 +311,10 @@ async def rollback_transaction(tx_id: str) -> str:
     and releases its dedicated connection."""
     start_time = time.perf_counter()
     try:
+        # F06: rollback was ungated — gate the tx's own connection + ownership.
+        _entry = REGISTRY.locate_tx(tx_id)
+        _assert_preset_grant(_entry.name)
+        _assert_tx_owner(_entry)
         entry = await asyncio.to_thread(REGISTRY.finish_tx, tx_id, False)
     except Exception as e:
         _timing_update(start_time, "rollback_transaction", False)
@@ -660,6 +676,23 @@ def _refuse_non_admin(action: str) -> None:
             "(connect_preset('NN') or query(sql, connection='NN')).")
 
 
+def _assert_tx_owner(entry) -> None:
+    """F06 (review 2026-12-03): a transaction belongs to the user who opened it
+    (entry.tx_owner, stamped by begin_tx but previously never enforced). A
+    non-admin may only execute inside / commit / roll back their OWN tx. Mono /
+    unresolvable identity on the mono verifier stay fail-open (role=admin);
+    user-store anomalies fail CLOSED via _current_caller_grants."""
+    from connections import _current_caller_grants
+
+    client_id, role, _grants = _current_caller_grants()
+    if role == "admin":
+        return
+    if getattr(entry, "tx_owner", None) != client_id:
+        raise PermissionError(
+            "This transaction belongs to another user — you can only modify "
+            "transactions you opened.")
+
+
 def _read_guard(sql: str) -> str | None:
     """Lexical read-only guard for query() (accident prevention, not security:
     PG CTE-DML 'WITH x AS (DELETE ...)' passes — client holds execute_sql anyway)."""
@@ -838,6 +871,9 @@ async def query(sql: str, max_rows: int = 100, connection: str | None = None,
             def _run_tx(entry):
                 return _run_tx_select(entry, tx_id, sql, max_rows)
             tx_entry = await asyncio.to_thread(_tx_entry, tx_id, connection)
+            # F06: the tx read path used to skip the grant gate entirely.
+            _assert_preset_grant(tx_entry.name)
+            _assert_tx_owner(tx_entry)
             rows, truncated = await asyncio.to_thread(_run_tx, tx_entry)
         else:
             _assert_preset_grant(connection)
@@ -892,11 +928,17 @@ async def execute_sql(sql: str = "", connection: str | None = None,
     if not sql or not sql.strip():
         _timing_update(start_time, "execute_sql", False)
         return "Error: sql statement is required"
-    _assert_preset_grant(connection)
+    if not tx_id:
+        _assert_preset_grant(connection)
     logger.info(f"[SQL] Executing statement: {sql[:200]}{'...' if len(sql) > 200 else ''}")
     try:
         if tx_id:
             entry0 = REGISTRY.locate_tx(tx_id)
+            # F06 (review 2026-12-03): gate the TX's own connection, not the
+            # active one (the old check validated a different connection than
+            # the one executed on), and enforce tx ownership.
+            _assert_preset_grant(entry0.name)
+            _assert_tx_owner(entry0)
             rowcount = await asyncio.to_thread(_run_tx_execute, entry0, tx_id, sql)
             _timing_update(start_time, "execute_sql", True)
             warn = _oracle_ddl_warning(sql) if entry0.dialect == "oracle" else ""

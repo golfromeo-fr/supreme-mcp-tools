@@ -1,5 +1,8 @@
 # databasemcp — database workbench (Oracle / Postgres / libSQL)
-oracledb>=1.0.0
-psycopg[binary]>=3.1.0
-psycopg-pool>=3.1.0
-libsql-experimental>=0.0.30
+oracledb>=26.2.0
+psycopg[binary]>=3.3.10
+psycopg-pool>=3.3.4
+# Exact pin, keep in sync with root requirements.txt: the >= floor let a
+# work-box install resolve a build without .autocommit (2026-11); the dialect
+# is build-agnostic now, the pin keeps installs on the verified build.
+libsql-experimental==0.0.55

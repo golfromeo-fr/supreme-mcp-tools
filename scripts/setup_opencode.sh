@@ -123,7 +123,16 @@ restart_launcher() {
     echo "=== Stopping any running MCP launchers ==="
     pkill -f 'python -m launcher' 2>/dev/null || true
     pkill -f 'launchmcp\.py' 2>/dev/null || true
-    sleep 1
+    # F39 (review 2026-12-03): wait for the old launcher to actually exit before
+    # starting a new one. A bare `sleep 1` raced the up-to-15s graceful shutdown,
+    # and the new launcher hard-fails when 8200 is still occupied.
+    for _ in $(seq 1 20); do
+        if ! pgrep -f 'python -m launcher' >/dev/null 2>&1 \
+           && ! pgrep -f 'launchmcp\.py' >/dev/null 2>&1; then
+            break
+        fi
+        sleep 1
+    done
 
     TOOLS_CSV="${TOOLS// /,}"
     echo "=== Starting MCP servers: python3 -m launcher --tools $TOOLS_CSV ==="
@@ -141,7 +150,10 @@ restart_launcher() {
         sleep 1
     done
     if [ "$up" = 0 ]; then
-        echo "WARNING: central API (8200 /health) not healthy after 30s — continuing with the config write" >&2
+        # F39: abort instead of reporting success — the launcher never came up,
+        # so writing the client config would point at a dead server.
+        echo "ERROR: central API (8200 /health) not healthy after 30s — launcher did not start. See logs/opencode-launcher.log." >&2
+        return 1
     fi
 }
 
@@ -163,7 +175,8 @@ if [ -f "$CONFIG" ]; then
 fi
 
 if [ "$RESTART" = 1 ]; then
-    restart_launcher
+    # F39: abort the whole bootstrap if the launcher did not come up.
+    restart_launcher || { echo "Aborting: launcher restart failed (config not written)." >&2; exit 1; }
 else
     echo "=== --no-restart: leaving any running launcher alone ==="
 fi

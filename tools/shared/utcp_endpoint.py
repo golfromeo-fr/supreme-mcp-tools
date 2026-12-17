@@ -259,8 +259,17 @@ async def _call_response(mcp, request):
     if tool is None:
         return JSONResponse({"error": "Unknown tool"}, status_code=404)
 
+    # U06 (review 2026-12-03): cap the body read — request.body() buffers the
+    # whole payload unbounded. Stream with a 1 MB ceiling and reject oversized
+    # requests with 413 instead of exhausting memory.
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > 1_000_000:
+            return JSONResponse({"error": "request body too large (max 1 MB)"}, status_code=413)
+        chunks.append(chunk)
     try:
-        payload = json.loads(await request.body() or b"{}")
+        payload = json.loads(b"".join(chunks) or b"{}")
     except json.JSONDecodeError as e:
         return JSONResponse({"error": f"invalid JSON body: {e}"}, status_code=400)
     try:

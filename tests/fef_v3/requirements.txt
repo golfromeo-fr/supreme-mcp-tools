@@ -2,7 +2,8 @@
 # Install with: pip install -r requirements.txt
 
 # HTTP requests
-requests>=2.31.0
+# requests 2.33.0 fixes PYSEC-2026-2275 (2026-12-17 audit; 2.34.2 tested)
+requests>=2.33.0
 
 # Rich terminal output for better test reporting
 rich>=13.7.0
