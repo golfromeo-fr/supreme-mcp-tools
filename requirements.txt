@@ -49,8 +49,10 @@ utcp-http==1.1.15
 nicegui==4.2.0
 aiohttp>=3.9.0
 
-# WebSocket support
-websockets>=12.0
+# WebSocket support (used via uvicorn[standard]; no direct imports)
+# 17.4 tested 2026-12-17 — 17.0 requires Python 3.11+ (repo runs 3.13) and
+# uvicorn 0.58 accepts websockets>=13.0.
+websockets>=17.4
 
 # Configuration
 # pydantic 2.14 tested 2026-11-21 with fastmcp 4.2.3 (fastmcp floor is 2.12)
