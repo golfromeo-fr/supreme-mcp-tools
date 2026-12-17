@@ -68,7 +68,10 @@ aiosqlite>=0.19.0
 # python-jose removed 2026-12-17: zero imports in the tree, no fix released
 # for PYSEC-2026-4298; password hashing is stdlib hashlib.pbkdf2_hmac
 # (tools/shared/users_store.py).
-passlib[bcrypt]>=1.7.4
+# passlib 1.9.x is the community continuation (published as libpass for
+# 1.7.5-1.9.4, back under passlib from 1.9.5; supports bcrypt 5.x).
+# 1.9.6 tested 2026-12-17.
+passlib[bcrypt]>=1.9.6
 python-multipart>=0.0.36
 
 # Monitoring and observability
