@@ -84,7 +84,10 @@ pytest-asyncio>=1.5.0
 pytest-cov>=4.1.0
 
 # Tool-specific dependencies — the default six-tool set needs these:
-oracledb>=1.0.0             # databasemcp (Oracle dialect; needed at import)
+# 26.2.0 tested 2026-12-17 (year-based major scheme since 26.0; thin-mode
+# makedsn/create_pool/POOL_GETMODE_WAIT unchanged; oracle.py uses no removed
+# LOB / thick-client APIs)
+oracledb>=26.2.0           # databasemcp (Oracle dialect; needed at import)
 psutil>=5.9.0               # ragmcp indexing process introspection
 qdrant-client>=1.20.1       # memorymcp + ragmcp vector backend (1.20.1 tested 2026-12-17)
 # beautifulsoup4>=4.12.0
