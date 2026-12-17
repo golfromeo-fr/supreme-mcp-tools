@@ -19,13 +19,13 @@ psutil>=5.9.0
 python-dotenv>=1.0.0
 
 # Local Embeddings (for offline mode)
-# CPU-only PyTorch to avoid CUDA artifacts - install with:
-# CPU-only PyTorch - install with:
-# pip install -r requirements.txt
-# pip install -r requirements.txt
+# CPU-only PyTorch to avoid CUDA artifacts (extra-index-url resolves the +cpu
+# build; the Containerfile also pre-installs torch --index-url .../whl/cpu).
+# 2.16.0+cpu tested 2026-12-17 (bge-base encode smoke; relaxes torch 2.11's
+# setuptools<82 ceiling that blocked setuptools security updates).
 --extra-index-url https://download.pytorch.org/whl/cpu
-torch>=2.6.0
-sentence-transformers>=3.0.0 
+torch>=2.16.0
+sentence-transformers>=3.0.0
 numpy>=1.24.0
 scikit-learn>=1.3.0
 
