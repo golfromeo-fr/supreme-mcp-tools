@@ -1,14 +1,18 @@
 # MCP Launcher Requirements
 
 # Core MCP framework
-# fastmcp 4 (2026-07-28 protocol era) — 4.2.3 (2026-11-20; code-mode transform era).
-# History: 4.0.0 stable (2026-08-31) → 4.2.3 (2026-11-21 full-suite validated on
-# the host venv, 1305/0/19). 4.2 breaking changes (py3.11 min, Skills API rework)
+# fastmcp 4 (2026-07-28 protocol era) — 4.2.10 (2026-12-17; 4.2.3 → 4.2.10
+# validated full suite 1344/0/20). 4.2.7-4.2.10 note: loopback Host/Origin 421
+# (run() only — the repo builds apps via http_app()), DocketEventLog rename,
+# email-validator moved to [client] extra, code-mode call_tool clash errors —
+# none touch this repo (no run() loopback, DocketEventLog, EmailStr or CodeMode
+# usage). History: 4.0.0 stable (2026-08-31) → 4.2.3 (2026-11-21) → 4.2.10.
+# 4.2 breaking changes (py3.11 min, Skills API rework)
 # do not touch this repo (py3.13 host, no Skills usage).
 # fastmcp 4.2 pulls mcp>=2.3.0 + starlette 1.x + pydantic 2.x transitively and no
 # longer depends on fastapi (fastapi below stays for the launcher's FastAPI-tool
 # validation).
-fastmcp==4.2.3
+fastmcp==4.2.10
 mcp==2.3.0
 
 # Web server
@@ -38,7 +42,11 @@ utcp-http==1.1.15
 # breaking-change list (no nicegui.testing, kebab-case props only, no
 # run.cpu_bound, no None-checks on cleared ui.input values). Requires
 # fastapi>=0.143.1 (now resolved transitively) and Python 3.11+.
-nicegui==4.0.0
+# 4.2.0 (2026-12-17): minor bump validated — full suite green. 4.1/4.2
+# changes touching repo code: ui.number formatting no longer rounds the stored
+# value (call sites given explicit precision= to keep integer / 2-dp storage);
+# orjson dep replaced by meteorjson; no API removals.
+nicegui==4.2.0
 aiohttp>=3.9.0
 
 # WebSocket support

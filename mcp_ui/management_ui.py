@@ -472,7 +472,9 @@ async def logs_page() -> None:
                 ui.label(label).classes("text-caption opacity-60")
                 ui.button(icon="remove", on_click=lambda k=key: bump(k, -1)) \
                     .props("flat dense size=sm").tooltip(f"smaller {label}")
-                num = ui.number(value=view[key], format="%.0f",
+                # precision=0: nicegui 4.2 no longer rounds the stored value
+                # from format alone (view stores int via set_value).
+                num = ui.number(value=view[key], format="%.0f", precision=0,
                                 on_change=lambda e, k=key: set_value(k, e.value))
                 num.classes("w-24").props("dense outlined hide-bottom-space")
                 nums[key] = num
