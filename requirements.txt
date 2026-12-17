@@ -105,7 +105,10 @@ psycopg-pool>=3.3.4
 python-docx>=1.1.0
 
 # databasemcp (optimize_sql_with_ai calls an OpenAI-compatible API)
-openai>=1.30.0
+# 3.72.0 tested 2026-12-17 (chat.completions smoke against a local stub).
+# 2.x changed only Responses-API output types; 3.x defaults to HTTPX2 — this
+# repo only uses OpenAI(api_key, base_url) + chat.completions.create.
+openai>=3.72.0
 
 # LOCAL embeddings (EMBEDDING_PROVIDER=local, BAAI/bge-m3) — the default
 # provider; heavy (torch) but the work env must match the host behavior
