@@ -26,8 +26,11 @@ python-dotenv>=1.2.4
 --extra-index-url https://download.pytorch.org/whl/cpu
 torch>=2.16.0
 sentence-transformers>=6.3.0
-numpy>=2.5.5
-scikit-learn>=1.10.0
+# Python 3.11 compatibility: numpy 2.5+ and scikit-learn 1.10+ require
+# Python >=3.12 (the work box runs 3.11); floors stay at the highest
+# 3.11-compatible lines — 3.12+ still resolves newer versions via >=.
+numpy>=2.4.6
+scikit-learn>=1.9.1
 
 # Optional: BeautifulSoup (for HTML processing if needed)
 beautifulsoup4>=4.15.0
