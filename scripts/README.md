@@ -51,9 +51,10 @@ manifest (content + relative path) plus the active interpreter and compares
 against the gitignored `.deps_state.json`. Matching fingerprint → a short
 `[deps]` boxed status (UP TO DATE, manifest/package counts, interpreter, last
 sync time) and no pip/network work. Changed (e.g. after `git pull`, branch
-switch, or a manual manifest edit) → one `pip install -r <all manifests>`
-call (CPU-safe combined resolution), then state is updated on success only.
-Skipped inside containers (`/.dockerenv`, `/run/.containerenv`), with
+switch, or a manual manifest edit) → `pip install --upgrade pip` first
+(best-effort: a failure warns and continues), then one `pip install -r <all
+manifests>` call (CPU-safe combined resolution); state is updated on success
+only. Skipped inside containers (`/.dockerenv`, `/run/.containerenv`), with
 `--skip-deps` or `STARTLAUNCHER_SKIP_DEPS=1`. Failure warns and continues
 with the installed packages. Force a re-run: `python3 requirements_manager.py
 sync --force` (add `--verbose` for full pip output).
