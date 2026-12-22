@@ -125,6 +125,56 @@ esac
 
 cd "$SMC_ROOT"
 
+# Python version bootstrap: MIN_PYTHON lives in requirements_manager.py
+# (single source of truth). When the active python3 is too old, reuse a
+# suitable repo .venv, or create one from a newer python3.X found on PATH
+# (or via uv); if none exists, stop with a clear error. Runs before the
+# dependency sync so sync + launcher both use the bumped interpreter.
+MIN_PY="$(sed -n 's/^MIN_PYTHON = (\([0-9][0-9]*\), \([0-9][0-9]*\)).*/\1.\2/p' \
+          "$SMC_ROOT/requirements_manager.py" | head -n1)"
+if [ -n "$MIN_PY" ]; then
+    MIN_MAJ="${MIN_PY%%.*}"
+    MIN_MIN="${MIN_PY#*.}"
+    if ! smc_python_ok "$MIN_MAJ" "$MIN_MIN"; then
+        CUR_PY="$(python3 -c 'import platform; print(platform.python_version())' 2>/dev/null || echo unknown)"
+        VENV_DIR="$SMC_ROOT/.venv"
+        VENV_PY="$VENV_DIR/bin/python3"
+        if [ -x "$VENV_PY" ] && "$VENV_PY" -c "import sys; sys.exit(0 if sys.version_info[:2] >= ($MIN_MAJ, $MIN_MIN) else 1)" 2>/dev/null; then
+            echo "[deps] Python $MIN_PY+ required (active $CUR_PY) — switching to existing $VENV_PY" >&2
+        else
+            NEW_PY="$(smc_find_newer_python "$MIN_MAJ" "$MIN_MIN" || true)"
+            if [ -n "$NEW_PY" ]; then
+                if [ -e "$VENV_DIR" ]; then
+                    echo "[deps] ERROR: Python $MIN_PY+ required (active $CUR_PY) and $VENV_DIR exists but is too old" >&2
+                    echo "       remove/recreate it: $NEW_PY -m venv $VENV_DIR" >&2
+                    exit 1
+                fi
+                echo "[deps] Python $MIN_PY+ required (active $CUR_PY) — creating $VENV_DIR with $NEW_PY" >&2
+                if ! "$NEW_PY" -m venv "$VENV_DIR"; then
+                    echo "[deps] ERROR: failed to create venv at $VENV_DIR with $NEW_PY" >&2
+                    exit 1
+                fi
+            elif command -v uv >/dev/null 2>&1; then
+                echo "[deps] Python $MIN_PY+ required (active $CUR_PY) — creating $VENV_DIR with uv" >&2
+                if ! uv venv --python "$MIN_PY" "$VENV_DIR" >/dev/null 2>&1; then
+                    echo "[deps] ERROR: uv could not create a Python $MIN_PY+ venv at $VENV_DIR" >&2
+                    exit 1
+                fi
+            else
+                echo "[deps] ERROR: Python $MIN_PY+ required (active $CUR_PY), and no newer python3 found on PATH" >&2
+                echo "       install Python $MIN_PY+ (or uv), or activate a newer venv, then rerun ./startlauncher" >&2
+                exit 1
+            fi
+            if [ ! -x "$VENV_PY" ]; then
+                echo "[deps] ERROR: $VENV_DIR was set up but $VENV_PY is missing" >&2
+                exit 1
+            fi
+        fi
+        export VIRTUAL_ENV="$VENV_DIR"
+        export PATH="$VENV_DIR/bin:$PATH"
+    fi
+fi
+
 # Dependency sync: manifest-fingerprint check (requirements_manager.py sync).
 # Installs all manifests in ONE CPU-safe pip resolution only when their
 # content or the active interpreter changed since the last successful sync.

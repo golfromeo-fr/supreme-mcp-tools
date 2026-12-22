@@ -95,7 +95,9 @@ INFO:     127.0.0.1:35188 - "POST /mcp HTTP/1.1" 200 OK
 
 ### Prerequisites
 
-- Python 3.10 or higher (the tool servers use PEP 604 `X | Y` annotations at runtime)
+- Python 3.11 or higher (fastmcp 4.2 / nicegui 4.2 / torch 2.16 require ≥3.11;
+  `./startlauncher` auto-selects/creates a newer `.venv` if the active Python is
+  older than `MIN_PYTHON` in `requirements_manager.py`)
 - pip
 
 ### Install Dependencies
@@ -579,7 +581,7 @@ If a tool is not discovered:
 If you see import errors:
 1. Ensure all dependencies are installed: `python3 requirements_manager.py install`
 2. Check that tool-specific dependencies are installed
-3. Verify Python version compatibility (3.10+)
+3. Verify Python version compatibility (3.11+)
 
 ### Server Fails to Start
 

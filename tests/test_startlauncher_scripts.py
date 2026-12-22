@@ -190,3 +190,89 @@ def test_preview_flags_skip_sync(tmp_path, flag):
     assert res.returncode == 0, res.stderr
     assert not log.exists()
     assert flag in res.stdout
+
+
+# --- Python version bootstrap (MIN_PYTHON in requirements_manager.py) --------
+
+
+def _make_temp_project(tmp_path: Path, min_python: str) -> Path:
+    """Minimal copy of scripts + requirements_manager with a chosen MIN_PYTHON."""
+    proj = tmp_path / "proj"
+    (proj / "scripts").mkdir(parents=True)
+    shutil.copy(PROJECT_ROOT / "scripts" / "common.sh", proj / "scripts" / "common.sh")
+    shutil.copy(PROJECT_ROOT / "scripts" / "startlauncher.sh", proj / "scripts" / "startlauncher.sh")
+    text = (PROJECT_ROOT / "requirements_manager.py").read_text()
+    assert "MIN_PYTHON = (3, 11)" in text
+    text = text.replace("MIN_PYTHON = (3, 11)", f"MIN_PYTHON = ({min_python})", 1)
+    (proj / "requirements_manager.py").write_text(text)
+    return proj
+
+
+def _stub_python_scripts(stub_dir: Path, with_candidate: bool = True) -> None:
+    """python3 pretends to be too old; python3.16 passes version checks and
+    'creates a venv' by symlinking real python3 as .venv/bin/python3."""
+    real = shutil.which("python3")
+    assert real
+    old = stub_dir / "python3"
+    old.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "-c" ]; then exit 1; fi\n'
+        f"exec {shlex.quote(real)} \"$@\"\n"
+    )
+    old.chmod(0o755)
+    if not with_candidate:
+        return
+    cand = stub_dir / "python3.16"
+    cand.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "$1" = "-c" ]; then exit 0; fi\n'
+        'if [ "$1" = "-m" ] && [ "$2" = "venv" ]; then\n'
+        '  mkdir -p "$3/bin"\n'
+        f'  ln -s {shlex.quote(real)} "$3/bin/python3"\n'
+        "  exit 0\n"
+        "fi\n"
+        "exit 1\n"
+    )
+    cand.chmod(0o755)
+
+
+def _run_temp_launcher(proj: Path, args: list[str], stub_dir: Path) -> subprocess.CompletedProcess:
+    shim = (
+        "exec() { printf '%s\\n' \"$*\"; }\n"
+        "export -f exec\n"
+        f"bash '{proj}/scripts/startlauncher.sh' "
+        + " ".join(shlex.quote(a) for a in args)
+        + "\n"
+    )
+    env = os.environ.copy()
+    env["PATH"] = f"{stub_dir}:/usr/bin:/bin"
+    env.pop("STARTLAUNCHER_SKIP_DEPS", None)
+    return subprocess.run(["bash", "-c", shim], capture_output=True, text=True,
+                          cwd=proj, env=env, timeout=30)
+
+
+def test_startlauncher_creates_venv_when_python_too_old(tmp_path):
+    real = shutil.which("python3")
+    proj = _make_temp_project(tmp_path, "3, 12")
+    stub_dir = tmp_path / "bin"
+    stub_dir.mkdir()
+    _stub_python_scripts(stub_dir)
+    res = _run_temp_launcher(proj, ["--skip-deps", "-t", "webmcp"], stub_dir)
+    assert res.returncode == 0, res.stderr
+    assert "Python 3.12+ required" in res.stderr
+    assert "creating" in res.stderr and "python3.16" in res.stderr
+    assert (proj / ".venv" / "bin" / "python3").exists()
+    assert str(proj / "launchmcp.py") in res.stdout  # exec line reached
+    assert real  # sanity
+
+
+def test_startlauncher_errors_when_python_too_old_and_no_candidate(tmp_path):
+    proj = _make_temp_project(tmp_path, "99, 99")
+    stub_dir = tmp_path / "bin"
+    stub_dir.mkdir()
+    _stub_python_scripts(stub_dir, with_candidate=False)
+    res = _run_temp_launcher(proj, ["--skip-deps", "-t", "webmcp"], stub_dir)
+    assert res.returncode == 1
+    assert "Python 99.99+ required" in res.stderr
+    assert "no newer python3 found" in res.stderr
+    assert not (proj / ".venv").exists()

@@ -243,3 +243,13 @@ def test_colorize_only_on_tty_and_respects_no_color(monkeypatch):
     assert rm._colorize("x", "green", stream=pipe) == "x"
     monkeypatch.setenv("NO_COLOR", "1")
     assert rm._colorize("x", "green", stream=tty) == "x"
+
+
+def test_sync_rejects_python_below_minimum(project, calls, capsys, monkeypatch):
+    monkeypatch.setattr(rm, "python_version_ok", lambda: False)
+    assert rm.sync_requirements(project) == 1
+    assert calls == []
+    captured = capsys.readouterr()
+    assert "PYTHON TOO OLD" in captured.err
+    assert "PYTHON" in captured.err
+    assert not (project / rm.STATE_FILE).exists()
