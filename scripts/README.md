@@ -59,6 +59,13 @@ only. Skipped inside containers (`/.dockerenv`, `/run/.containerenv`), with
 with the installed packages. Force a re-run: `python3 requirements_manager.py
 sync --force` (add `--verbose` for full pip output).
 
+Python version bootstrap: before the dependency sync, startlauncher reads
+`MIN_PYTHON` from `requirements_manager.py` (currently `3.11`). If the active
+`python3` is older, it switches to / creates a repo `.venv` from a newer
+`python3.X` on PATH (or via `uv venv`), so sync + launcher run on the newer
+interpreter; if none is available it exits with a clear error. `requirements_manager.py`
+itself also refuses to sync on a Python below `MIN_PYTHON`.
+
 Access-log noise: `GET /health` 404s (external probers hitting the MCP port)
 are skipped by the access middleware by default
 (`MCP_ACCESS_LOG_SKIP_404_PATHS`, default `/health`; empty = log everything);

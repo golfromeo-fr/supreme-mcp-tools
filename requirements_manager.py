@@ -35,6 +35,17 @@ SKIP_DIRS = {".git", ".kilo", "old", "__pycache__", ".venv", "env", "node_module
 STATE_FILE = ".deps_state.json"
 STATE_LOCK_FILE = ".deps_state.lock"
 
+# Minimum Python for this repository. fastmcp 4.2 / nicegui 4.2 / torch 2.16
+# require >=3.11. startlauncher.sh reads this literal (`MIN_PYTHON = (X, Y)`)
+# and auto-selects/creates a newer .venv when the active python3 is too old;
+# keep the assignment line sed-friendly and bump it when a floor requires it.
+MIN_PYTHON = (3, 11)
+
+
+def python_version_ok() -> bool:
+    """True when the running interpreter satisfies MIN_PYTHON."""
+    return sys.version_info[:2] >= MIN_PYTHON
+
 
 def find_requirements(root: Path | None = None) -> list[Path]:
     root = root or PROJECT_ROOT
@@ -289,6 +300,18 @@ def sync_requirements(root: Path | None = None, force: bool = False,
     Returns the exit code (0 = ok).
     """
     root = root or PROJECT_ROOT
+    if not python_version_ok():
+        _deps_header(stream=sys.stderr)
+        _deps_line(
+            f"✗ PYTHON TOO OLD — requires Python "
+            f"{MIN_PYTHON[0]}.{MIN_PYTHON[1]}+, found {platform.python_version()} "
+            f"({sys.executable})",
+            "red", "bold", stream=sys.stderr)
+        _deps_line("  run ./startlauncher (auto-selects/creates a newer .venv "
+                   "when available) or activate a newer Python venv",
+                   "dim", stream=sys.stderr)
+        _deps_footer(stream=sys.stderr)
+        return 1
     reqs = find_requirements(root)
     state_path = root / STATE_FILE
     with _sync_lock(root):
