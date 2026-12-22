@@ -170,6 +170,24 @@ def _install_all(root: Path, verbose: bool = False) -> subprocess.CompletedProce
     return subprocess.run(cmd, cwd=str(root))
 
 
+def _upgrade_pip(root: Path, verbose: bool = False) -> subprocess.CompletedProcess:
+    """Upgrade pip itself in the active interpreter (part of every sync run)."""
+    cmd = [sys.executable, "-m", "pip", "install"]
+    if not verbose:
+        cmd.append("--quiet")
+    cmd.extend(["--upgrade", "pip"])
+    return subprocess.run(cmd, cwd=str(root))
+
+
+def _pip_version() -> str | None:
+    import importlib.metadata as md
+
+    try:
+        return md.version("pip")
+    except Exception:
+        return None
+
+
 def _warn_if_cuda_torch() -> None:
     """Warn when torch is a non-CPU build (the repo contract is CPU-only)."""
     import importlib.metadata as md
@@ -266,7 +284,9 @@ def sync_requirements(root: Path | None = None, force: bool = False,
     is written only after a successful install, so a failed sync retries on
     the next run. A matching state is a no-op (no pip call, no network) that
     still prints a status block so the check is visible in startlauncher's
-    early output. Returns the exit code (0 = ok).
+    early output. On an actual sync, pip itself is upgraded first
+    (best-effort), then all manifests are installed in one CPU-safe call.
+    Returns the exit code (0 = ok).
     """
     root = root or PROJECT_ROOT
     reqs = find_requirements(root)
@@ -293,6 +313,18 @@ def sync_requirements(root: Path | None = None, force: bool = False,
                    "yellow", "bold")
         _deps_line(f"  interpreter: {_interpreter_label()}", "dim")
         started = time.monotonic()
+        pip_before = _pip_version()
+        pip_result = _upgrade_pip(root, verbose=verbose)
+        pip_after = _pip_version()
+        if pip_result.returncode != 0:
+            _deps_line(
+                f"  pip: upgrade failed (pip exited {pip_result.returncode}) — "
+                f"continuing with {pip_after or 'unknown'}",
+                "yellow")
+        elif pip_before and pip_after and pip_before != pip_after:
+            _deps_line(f"  pip: {pip_before} -> {pip_after}", "dim")
+        else:
+            _deps_line(f"  pip: {pip_after or 'unknown'} (already current)", "dim")
         result = _install_all(root, verbose=verbose)
         if result.returncode != 0:
             _deps_line(f"✗ SYNC FAILED — pip exited {result.returncode}; state not updated",

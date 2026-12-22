@@ -107,7 +107,8 @@ python3 requirements_manager.py install   # all manifests, one CPU-safe pip reso
 Use the manager rather than `pip install -r requirements.txt` alone: a root-only
 install resolves torch from PyPI (CUDA wheels) because the CPU index line lives
 in `tools/ragmcp/requirements.txt` and only applies when that manifest is part
-of the same pip invocation. `./startlauncher` also runs
+of the same pip invocation. Both `install` and `sync` also run
+`pip install --upgrade pip` first (best-effort). `./startlauncher` runs
 `requirements_manager.py sync` automatically when a manifest changed.
 
 ## Quick Start

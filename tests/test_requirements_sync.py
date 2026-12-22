@@ -8,7 +8,7 @@ a stubbed subprocess.run — no pip, no network:
 - matching state + interpreter is a no-op (subprocess never called) that
   still logs a one-line [deps] status
 - changed state / missing state / corrupt state / interpreter change / --force
-  runs pip
+  runs pip: first a best-effort pip self-upgrade, then the manifest install
 - installs every manifest in ONE pip invocation (CPU-safe: ragmcp's
   --extra-index-url must apply to the same resolution as torch)
 - failure leaves state untouched so the next run retries; interpreter change
@@ -34,6 +34,16 @@ def _write(root: Path, rel: str, text: str) -> Path:
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(text)
     return p
+
+
+def _assert_sync_calls(calls) -> list[str]:
+    """One pip self-upgrade call followed by one all-manifests install call."""
+    assert len(calls) == 2, calls
+    (up_cmd, _), (inst_cmd, _) = calls
+    assert up_cmd[:5] == [sys.executable, "-m", "pip", "install", "--quiet"]
+    assert up_cmd[-2:] == ["--upgrade", "pip"]
+    assert "--upgrade" not in inst_cmd
+    return inst_cmd
 
 
 @pytest.fixture()
@@ -80,17 +90,17 @@ def test_fingerprint_changes_on_content_add_and_remove(project):
     assert rm.compute_fingerprint(project) == fp_content
 
 
-def test_first_sync_installs_all_manifests_in_one_pip_call(project, calls, capsys):
+def test_first_sync_upgrades_pip_then_installs_all_manifests_in_one_call(project, calls, capsys):
     rc = rm.sync_requirements(project)
     assert rc == 0
     out = capsys.readouterr().out
     assert "[deps] ╭─ Dependency check " in out
     assert "SYNCING — manifests or interpreter changed" in out
+    assert "pip: " in out
     assert "✓ SYNCED — 2 manifests (3 packages) in " in out
     assert "interpreter: Python " in out
     assert "[deps] ╰" in out
-    assert len(calls) == 1, calls
-    cmd = calls[0][0]
+    cmd = _assert_sync_calls(calls)
     assert cmd[:4] == [sys.executable, "-m", "pip", "install"]
     assert "--quiet" in cmd
     r_flags = [(cmd[i], cmd[i + 1]) for i in range(len(cmd) - 1) if cmd[i] == "-r"]
@@ -125,7 +135,7 @@ def test_manifest_content_change_retriggers_sync(project, calls):
     _write(project, "tools/ragmcp/requirements.txt",
            "--extra-index-url https://download.pytorch.org/whl/cpu\ntorch>=2.16.1\n")
     assert rm.sync_requirements(project) == 0
-    assert len(calls) == 1
+    _assert_sync_calls(calls)
     assert json.loads((project / rm.STATE_FILE).read_text())["fingerprint"] == rm.compute_fingerprint(project)
 
 
@@ -134,7 +144,7 @@ def test_added_manifest_retriggers_sync(project, calls):
     calls.clear()
     _write(project, "tools/new/requirements.txt", "foo>=1\n")
     assert rm.sync_requirements(project) == 0
-    assert len(calls) == 1
+    _assert_sync_calls(calls)
 
 
 def test_interpreter_change_retriggers_sync(project, calls, monkeypatch):
@@ -144,20 +154,20 @@ def test_interpreter_change_retriggers_sync(project, calls, monkeypatch):
     state["interpreter"] = dict(state["interpreter"], executable="/other/python")
     (project / rm.STATE_FILE).write_text(json.dumps(state))
     assert rm.sync_requirements(project) == 0
-    assert len(calls) == 1
+    _assert_sync_calls(calls)
 
 
 def test_force_reruns_even_when_state_matches(project, calls):
     rm.sync_requirements(project)
     calls.clear()
     assert rm.sync_requirements(project, force=True) == 0
-    assert len(calls) == 1
+    _assert_sync_calls(calls)
 
 
 def test_corrupt_state_triggers_sync(project, calls):
     (project / rm.STATE_FILE).write_text("{not json")
     assert rm.sync_requirements(project) == 0
-    assert len(calls) == 1
+    _assert_sync_calls(calls)
 
 
 def test_failed_install_does_not_write_state_and_retries(project, monkeypatch):
@@ -165,11 +175,12 @@ def test_failed_install_does_not_write_state_and_retries(project, monkeypatch):
 
     def failing(cmd, **kwargs):
         seen.append(cmd)
-        return subprocess.CompletedProcess(cmd, 2)
+        rc = 2 if "-r" in cmd else 0  # pip upgrade ok, manifest install fails
+        return subprocess.CompletedProcess(cmd, rc)
 
     monkeypatch.setattr(rm, "subprocess", types.SimpleNamespace(run=failing))
     assert rm.sync_requirements(project) == 2
-    assert len(seen) == 1
+    assert len(seen) == 2  # pip upgrade, then failing manifest install
     assert not (project / rm.STATE_FILE).exists()
 
     monkeypatch.setattr(
@@ -180,9 +191,43 @@ def test_failed_install_does_not_write_state_and_retries(project, monkeypatch):
     assert (project / rm.STATE_FILE).exists()
 
 
+def test_pip_upgrade_success_is_reported(project, calls, capsys, monkeypatch):
+    versions = iter(["26.1.2", "26.3.1"])
+    monkeypatch.setattr(rm, "_pip_version", lambda: next(versions))
+    assert rm.sync_requirements(project) == 0
+    out = capsys.readouterr().out
+    assert "pip: 26.1.2 -> 26.3.1" in out
+
+
+def test_unchanged_pip_is_reported(project, calls, capsys, monkeypatch):
+    monkeypatch.setattr(rm, "_pip_version", lambda: "26.3.1")
+    assert rm.sync_requirements(project) == 0
+    out = capsys.readouterr().out
+    assert "pip: 26.3.1 (already current)" in out
+
+
+def test_pip_upgrade_failure_is_soft_and_install_continues(project, monkeypatch, capsys):
+    seen = []
+
+    def mixed(cmd, **kwargs):
+        seen.append(cmd)
+        rc = 1 if "--upgrade" in cmd else 0
+        return subprocess.CompletedProcess(cmd, rc)
+
+    monkeypatch.setattr(rm, "subprocess", types.SimpleNamespace(run=mixed))
+    monkeypatch.setattr(rm, "_pip_version", lambda: "26.1.2")
+    assert rm.sync_requirements(project) == 0
+    out = capsys.readouterr().out
+    assert "pip: upgrade failed (pip exited 1) — continuing with 26.1.2" in out
+    assert len(seen) == 2
+    state = json.loads((project / rm.STATE_FILE).read_text())
+    assert state["fingerprint"] == rm.compute_fingerprint(project)
+
+
 def test_verbose_includes_full_pip_output(project, calls):
     assert rm.sync_requirements(project, verbose=True) == 0
-    assert "--quiet" not in calls[0][0]
+    assert len(calls) == 2
+    assert all("--quiet" not in c[0] for c in calls)
 
 
 def test_state_file_is_gitignored():
