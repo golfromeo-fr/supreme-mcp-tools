@@ -19,7 +19,10 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 # --- knobs --------------------------------------------------------------------
-eval "$(smc_env_export OPENCODE_MCP_TOOLS)"
+SMC_ENV_EXPORTS="$(smc_env_export OPENCODE_MCP_TOOLS)" \
+    || smc_die "could not load .env; check Python/python-dotenv availability"
+eval "$SMC_ENV_EXPORTS"
+unset SMC_ENV_EXPORTS
 
 TOOLS="${OPENCODE_MCP_TOOLS:-seekmcp simplemcp ragmcp memorymcp}"
 CONFIG="${HOME}/.config/opencode/opencode.jsonc"

@@ -15,6 +15,7 @@ import os
 import shlex
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,8 @@ def _run_script(args: list[str], extra_env: dict | None = None,
     )
     env = os.environ.copy()
     env["STARTLAUNCHER_SKIP_DEPS"] = "1"
+    # Keep these tests independent of the checkout's ignored .env file.
+    env["STARTLAUNCHER_TOOLS"] = "simplemcp ragmcp seekmcp memorymcp databasemcp convertermcp"
     if extra_env:
         env.update(extra_env)
     if stub_dir is not None:
@@ -276,3 +279,163 @@ def test_startlauncher_errors_when_python_too_old_and_no_candidate(tmp_path):
     assert "Python 99.99+ required" in res.stderr
     assert "no newer python3 found" in res.stderr
     assert not (proj / ".venv").exists()
+
+
+def _python_with_dotenv() -> Path:
+    candidates = [PROJECT_ROOT / ".venv" / "bin" / "python3", Path(sys.executable)]
+    for candidate in candidates:
+        if not candidate.is_file():
+            continue
+        if not (candidate.parent.parent / "pyvenv.cfg").is_file():
+            continue
+        check = subprocess.run(
+            [str(candidate), "-c", "from dotenv import dotenv_values"],
+            capture_output=True,
+            text=True,
+        )
+        if check.returncode == 0:
+            return candidate
+    pytest.skip("test requires a Python interpreter with the project python-dotenv dependency")
+
+
+def test_smc_env_export_without_env_file_does_not_probe_python(tmp_path):
+    """A bare checkout needs no dotenv installation when it has no .env."""
+    proj = tmp_path / "proj"
+    (proj / "scripts").mkdir(parents=True)
+    shutil.copy(PROJECT_ROOT / "scripts" / "common.sh", proj / "scripts" / "common.sh")
+    system_bin = tmp_path / "system-bin"
+    system_bin.mkdir()
+    probe_log = tmp_path / "python-probed"
+    system_python = system_bin / "python3"
+    system_python.write_text(
+        "#!/usr/bin/env bash\n"
+        f"echo probed >> {shlex.quote(str(probe_log))}\n"
+        "exit 1\n"
+    )
+    system_python.chmod(0o755)
+    env = os.environ.copy()
+    env["PATH"] = f"{system_bin}:/usr/bin:/bin"
+    env.pop("VIRTUAL_ENV", None)
+    res = subprocess.run(
+        ["bash", "-c", f'. "{proj}/scripts/common.sh"; smc_env_export STARTLAUNCHER_TOOLS'],
+        capture_output=True,
+        text=True,
+        cwd=proj,
+        env=env,
+        timeout=30,
+    )
+    assert res.returncode == 0, res.stderr
+    assert res.stdout == ""
+    assert not probe_log.exists()
+
+
+def test_startlauncher_reads_dotenv_with_repo_venv_before_python_bootstrap(tmp_path):
+    """The system Python may lack dotenv even when the repo venv is ready."""
+    proj = tmp_path / "proj"
+    (proj / "scripts").mkdir(parents=True)
+    shutil.copy(PROJECT_ROOT / "scripts" / "common.sh", proj / "scripts" / "common.sh")
+    shutil.copy(PROJECT_ROOT / "scripts" / "startlauncher.sh", proj / "scripts" / "startlauncher.sh")
+    (proj / "requirements_manager.py").write_text("MIN_PYTHON = (3, 0)\n")
+    (proj / ".env").write_text("STARTLAUNCHER_TOOLS=simplemcp,databasemcp,seekmcp\n")
+    dotenv_python = _python_with_dotenv()
+    (proj / ".venv").symlink_to(dotenv_python.parent.parent, target_is_directory=True)
+
+    # Mimic a system python3 without python-dotenv. The repo venv must win for
+    # .env parsing, while the stub still satisfies the later version probe.
+    system_bin = tmp_path / "system-bin"
+    system_bin.mkdir()
+    system_python = system_bin / "python3"
+    system_python.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "${1-}" = "-c" ]; then\n'
+        '  case "${2-}" in *dotenv*) exit 1 ;; *) exit 0 ;; esac\n'
+        "fi\n"
+        "exit 1\n"
+    )
+    system_python.chmod(0o755)
+
+    shim = (
+        "exec() { printf '%s\\n' \"$*\"; }\n"
+        "export -f exec\n"
+        f"bash '{proj}/scripts/startlauncher.sh' --skip-deps\n"
+    )
+    env = os.environ.copy()
+    env["PATH"] = f"{system_bin}:/usr/bin:/bin"
+    env.pop("VIRTUAL_ENV", None)
+    for key in ("STARTLAUNCHER_TOOLS", "STARTLAUNCHER_ENGINE", "STARTLAUNCHER_SKIP_DEPS"):
+        env.pop(key, None)
+    res = subprocess.run(
+        ["bash", "-c", shim], capture_output=True, text=True, cwd=proj, env=env, timeout=30
+    )
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.strip().split()[-3:] == ["simplemcp", "databasemcp", "seekmcp"]
+
+
+def test_startlauncher_reads_dotenv_from_active_venv(tmp_path):
+    """An exported VIRTUAL_ENV (e.g. /workspaces/python_env) wins over system Python."""
+    proj = tmp_path / "proj"
+    (proj / "scripts").mkdir(parents=True)
+    shutil.copy(PROJECT_ROOT / "scripts" / "common.sh", proj / "scripts" / "common.sh")
+    shutil.copy(PROJECT_ROOT / "scripts" / "startlauncher.sh", proj / "scripts" / "startlauncher.sh")
+    (proj / "requirements_manager.py").write_text("MIN_PYTHON = (3, 0)\n")
+    (proj / ".env").write_text("STARTLAUNCHER_TOOLS=simplemcp,databasemcp,seekmcp\n")
+    active_venv = tmp_path / "python_env"
+    active_venv.symlink_to(_python_with_dotenv().parent.parent, target_is_directory=True)
+
+    system_bin = tmp_path / "system-bin"
+    system_bin.mkdir()
+    system_python = system_bin / "python3"
+    system_python.write_text(
+        "#!/usr/bin/env bash\n"
+        'if [ "${1-}" = "-c" ]; then\n'
+        '  case "${2-}" in *dotenv*) exit 1 ;; *) exit 0 ;; esac\n'
+        "fi\n"
+        "exit 1\n"
+    )
+    system_python.chmod(0o755)
+
+    shim = (
+        "exec() { printf '%s\\n' \"$*\"; }\n"
+        "export -f exec\n"
+        f"bash '{proj}/scripts/startlauncher.sh' --skip-deps\n"
+    )
+    env = os.environ.copy()
+    env["PATH"] = f"{system_bin}:/usr/bin:/bin"
+    env["VIRTUAL_ENV"] = str(active_venv)
+    for key in ("STARTLAUNCHER_TOOLS", "STARTLAUNCHER_ENGINE", "STARTLAUNCHER_SKIP_DEPS"):
+        env.pop(key, None)
+    res = subprocess.run(
+        ["bash", "-c", shim], capture_output=True, text=True, cwd=proj, env=env, timeout=30
+    )
+    assert res.returncode == 0, res.stderr
+    assert res.stdout.strip().split()[-3:] == ["simplemcp", "databasemcp", "seekmcp"]
+
+
+def test_startlauncher_fails_loudly_if_dotenv_unavailable(tmp_path):
+    """Do not silently ignore .env and launch the built-in default tool set."""
+    proj = tmp_path / "proj"
+    (proj / "scripts").mkdir(parents=True)
+    shutil.copy(PROJECT_ROOT / "scripts" / "common.sh", proj / "scripts" / "common.sh")
+    shutil.copy(PROJECT_ROOT / "scripts" / "startlauncher.sh", proj / "scripts" / "startlauncher.sh")
+    (proj / ".env").write_text("STARTLAUNCHER_TOOLS=simplemcp,databasemcp,seekmcp\n")
+    system_bin = tmp_path / "system-bin"
+    system_bin.mkdir()
+    system_python = system_bin / "python3"
+    system_python.write_text("#!/usr/bin/env bash\nexit 1\n")
+    system_python.chmod(0o755)
+
+    env = os.environ.copy()
+    env["PATH"] = f"{system_bin}:/usr/bin:/bin"
+    env.pop("VIRTUAL_ENV", None)
+    env.pop("STARTLAUNCHER_TOOLS", None)
+    res = subprocess.run(
+        ["bash", str(proj / "scripts" / "startlauncher.sh"), "--skip-deps", "-t", "seekmcp"],
+        capture_output=True,
+        text=True,
+        cwd=proj,
+        env=env,
+        timeout=30,
+    )
+    assert res.returncode != 0
+    assert "python-dotenv is unavailable" in res.stderr
+    assert "could not load .env" in res.stderr

@@ -15,9 +15,12 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 # --- knobs: process env beats .env, flags beat both --------------------------
-eval "$(smc_env_export STARTLAUNCHER_TOOLS STARTLAUNCHER_ENGINE \
-                          STARTLAUNCHER_HEALTH_CHECK_LOGS STARTLAUNCHER_VERBOSE \
-                          STARTLAUNCHER_SKIP_DEPS)"
+SMC_ENV_EXPORTS="$(smc_env_export STARTLAUNCHER_TOOLS STARTLAUNCHER_ENGINE \
+                                  STARTLAUNCHER_HEALTH_CHECK_LOGS STARTLAUNCHER_VERBOSE \
+                                  STARTLAUNCHER_SKIP_DEPS)" \
+    || smc_die "could not load .env; check Python/python-dotenv availability"
+eval "$SMC_ENV_EXPORTS"
+unset SMC_ENV_EXPORTS
 
 ENGINE="${STARTLAUNCHER_ENGINE:-legacy}"
 TOOLS="${STARTLAUNCHER_TOOLS:-simplemcp ragmcp seekmcp memorymcp databasemcp convertermcp}"
