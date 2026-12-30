@@ -30,12 +30,46 @@ smc_find_newer_python() {
     return 1
 }
 
+# smc_python_with_dotenv — print a Python interpreter that can import
+# python-dotenv. The repo venv must be considered before system Python because
+# the host Python can be older/minimal even when the launcher venv is ready.
+smc_python_with_dotenv() {
+    local cand system_python
+    local -a candidates=()
+
+    if [ -n "${VIRTUAL_ENV:-}" ]; then
+        candidates+=("$VIRTUAL_ENV/bin/python3" "$VIRTUAL_ENV/bin/python")
+    fi
+    candidates+=("$SMC_ROOT/.venv/bin/python3" "$SMC_ROOT/.venv/bin/python")
+    system_python="$(command -v python3 2>/dev/null || true)"
+    if [ -n "$system_python" ]; then
+        candidates+=("$system_python")
+    fi
+
+    for cand in "${candidates[@]}"; do
+        [ -x "$cand" ] || continue
+        if "$cand" -c 'import dotenv' >/dev/null 2>&1; then
+            printf '%s\n' "$cand"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # smc_env_export KEY... — emit `export KEY='value'` lines for keys found in
 # $SMC_ROOT/.env that are NOT already set in the process environment (real
 # env beats .env). shlex-quoted, eval-safe. Uses python-dotenv (a project
 # dependency) so parsing matches what the apps see.
 smc_env_export() {
-    python3 - "$SMC_ROOT" "$@" <<'SMC_ENV_PY'
+    local env_python
+    [ -f "$SMC_ROOT/.env" ] || return 0
+    if ! env_python="$(smc_python_with_dotenv)"; then
+        echo "ERROR: .env exists, but python-dotenv is unavailable in the active, repo, and system Python interpreters." >&2
+        echo "       Activate the project venv or install the project requirements, then retry." >&2
+        return 1
+    fi
+
+    "$env_python" - "$SMC_ROOT" "$@" <<'SMC_ENV_PY'
 import os
 import shlex
 import sys

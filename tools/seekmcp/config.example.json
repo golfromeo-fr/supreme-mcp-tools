@@ -1,11 +1,11 @@
 {
-  "name": "webmcp",
+  "name": "seekmcp",
   "version": "1.0.0",
-  "description": "Enhanced Web MCP Server - Provides web search, URL fetching, and content processing capabilities",
+  "description": "Enhanced Seek MCP Server - Provides web search, URL fetching, and content processing capabilities",
   "transports": {
     "streamable-http": {
       "enabled": true,
-      "script": "webmcp_fastmcp.py",
+      "script": "seekmcp_fastmcp.py",
       "port": 8001,
       "endpoint": "/mcp",
       "framing_format": "newline-delimited"
@@ -46,7 +46,7 @@
       "secret": true,
       "default": ""
     },
-    "WEBMCP_MAX_RESULTS": {
+    "SEEKMCP_MAX_RESULTS": {
       "description": "Default maximum number of search results to return",
       "required": false,
       "secret": false,
@@ -55,7 +55,7 @@
       "minimum": 1,
       "maximum": 100
     },
-    "WEBMCP_SAFE_SEARCH": {
+    "SEEKMCP_SAFE_SEARCH": {
       "description": "Safe search level for Brave Search",
       "required": false,
       "secret": false,
@@ -67,13 +67,13 @@
         "active"
       ]
     },
-    "WEBMCP_COUNTRY": {
+    "SEEKMCP_COUNTRY": {
       "description": "Default country code for search results",
       "required": false,
       "secret": false,
       "default": "US"
     },
-    "WEBMCP_LANGUAGE": {
+    "SEEKMCP_LANGUAGE": {
       "description": "Default language code for search results",
       "required": false,
       "secret": false,
@@ -108,6 +108,6 @@
     }
   },
   "auth": {
-    "api_key": "CHANGE-ME-webmcp-api-key"
+    "api_key": "CHANGE-ME-seekmcp-api-key"
   }
 }

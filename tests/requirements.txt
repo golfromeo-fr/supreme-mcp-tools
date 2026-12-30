@@ -1,0 +1,7 @@
+# Test-only dependencies — discovered by requirements_manager.py (all manifests,
+# one pip call). Nothing outside tests/ imports these; root requirements.txt and
+# the Containerfile image stay clean.
+#   hypothesis — property-based tests (test_property_fts5.py)
+#   respx      — httpx-level HTTP mocking (test_ragmcp_nvidia_option.py)
+hypothesis>=6.100
+respx>=0.22

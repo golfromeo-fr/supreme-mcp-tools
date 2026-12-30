@@ -5,7 +5,7 @@
     "description": "Comprehensive test suite for the Flexible Extensibility Framework V3"
   },
   "tools": {
-    "webmcp": {
+    "seekmcp": {
       "enabled": true,
       "mcp_port": 8001,
       "mgmt_port": 9001,

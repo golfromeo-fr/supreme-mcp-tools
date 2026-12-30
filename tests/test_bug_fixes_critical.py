@@ -231,7 +231,7 @@ class TestCRIT10PostUrlSSRF(unittest.TestCase):
     """CRIT-10: post_url lacks SSRF protection."""
 
     def test_post_url_uses_is_internal_url(self):
-        source = (PROJECT_ROOT / "tools/webmcp/webmcp_fastmcp.py").read_text()
+        source = (PROJECT_ROOT / "tools/seekmcp/seekmcp_fastmcp.py").read_text()
         # Verify post_url function checks is_internal_url
         post_url_section = source[source.find("async def post_url"):]
         self.assertIn("is_internal_url", post_url_section[:2000])

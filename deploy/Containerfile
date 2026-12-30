@@ -84,7 +84,7 @@ RUN mkdir -p /app/logs
 ENV MCP_AUTH_MODE=multi \
     MCP_USERS_BACKEND=db \
     MCP_STATE_BACKEND=db \
-    TOOLS_LIST="simplemcp convertermcp webmcp"
+    TOOLS_LIST="simplemcp convertermcp seekmcp"
 # NOTE: POSTGRES_HOST/USER/PASSWORD/DB and the identity/management secrets
 # come from the mounted .env — NOT baked into the image. Same for the tools'
 # auth.api_key: the build sanitizes the baked copies to "image-sanitized"
@@ -98,4 +98,4 @@ ENV MCP_AUTH_MODE=multi \
 # 2026-09-09): the mounted /app/.env is what makes this node multi-user.
 # ${TOOLS_LIST:-...} guard: an empty/override TOOLS_LIST must not fall back
 # to the launcher's full discovered set — keep the light trio instead.
-CMD ["sh", "-c", "exec python3 ./launchmcp.py --health-check-logs disable ${TOOLS_LIST:-simplemcp convertermcp webmcp}"]
+CMD ["sh", "-c", "exec python3 ./launchmcp.py --health-check-logs disable ${TOOLS_LIST:-simplemcp convertermcp seekmcp}"]

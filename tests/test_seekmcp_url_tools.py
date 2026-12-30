@@ -1,6 +1,6 @@
-"""Behavioural tests for webmcp's fetch_url / post_url against a local HTTP server.
+"""Behavioural tests for seekmcp's fetch_url / post_url against a local HTTP server.
 
-Why this file exists (review 2026-12-03): every other webmcp test only greps the
+Why this file exists (review 2026-12-03): every other seekmcp test only greps the
 module SOURCE for strings — none executes the tools — so two regressions in the
 2026-12-03 fix set passed a 1335-test suite:
 
@@ -31,7 +31,7 @@ from urllib.parse import urlsplit
 import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-for _p in (PROJECT_ROOT, PROJECT_ROOT / "tools" / "webmcp"):
+for _p in (PROJECT_ROOT, PROJECT_ROOT / "tools" / "seekmcp"):
     if str(_p) not in sys.path:
         sys.path.insert(0, str(_p))
 
@@ -144,8 +144,8 @@ def srv():
 
 
 @pytest.fixture
-def webmcp(monkeypatch):
-    mod = importlib.import_module("webmcp_fastmcp")
+def seekmcp(monkeypatch):
+    mod = importlib.import_module("seekmcp_fastmcp")
     # The real guard refuses all of 127.0.0.1/8. Use a path-based stand-in so the
     # tools can reach the loopback server; fetch_url/post_url and the redirect
     # hook all resolve `_is_internal_url` from module globals at call time.
@@ -158,13 +158,13 @@ def webmcp(monkeypatch):
 # --- the two regressions, pinned directly -----------------------------------
 
 
-def test_request_hook_is_a_coroutine_function(webmcp):
+def test_request_hook_is_a_coroutine_function(seekmcp):
     # httpx.AsyncClient does `await hook(request)`; a sync hook breaks EVERY call.
-    assert inspect.iscoroutinefunction(webmcp._guard_internal_request)
+    assert inspect.iscoroutinefunction(seekmcp._guard_internal_request)
 
 
-def test_fetch_url_returns_body(webmcp, srv):
-    out = _run(webmcp.fetch_url(url=f"{srv.url}/ok", timeout=5, use_cache=False,
+def test_fetch_url_returns_body(seekmcp, srv):
+    out = _run(seekmcp.fetch_url(url=f"{srv.url}/ok", timeout=5, use_cache=False,
                                 format="text"))
     assert out.startswith("## Web Reader Results"), out
     assert "hello world" in out
@@ -173,25 +173,25 @@ def test_fetch_url_returns_body(webmcp, srv):
 # --- fetch_url --------------------------------------------------------------
 
 
-def test_fetch_url_parses_json(webmcp, srv):
-    out = _run(webmcp.fetch_url(url=f"{srv.url}/json", timeout=5,
+def test_fetch_url_parses_json(seekmcp, srv):
+    out = _run(seekmcp.fetch_url(url=f"{srv.url}/json", timeout=5,
                                 response_type="json", format="text"))
     assert '"a": 1' in out, out
 
 
-def test_fetch_url_rejects_oversize(webmcp, srv):
-    out = _run_clean(webmcp.fetch_url(url=f"{srv.url}/big", timeout=5, max_size=2048))
+def test_fetch_url_rejects_oversize(seekmcp, srv):
+    out = _run_clean(seekmcp.fetch_url(url=f"{srv.url}/big", timeout=5, max_size=2048))
     assert out == "Error: Content size exceeds maximum allowed size (2,048 bytes)."
 
 
-def test_fetch_url_blocks_internal_redirect(webmcp, srv):
-    out = _run(webmcp.fetch_url(url=f"{srv.url}/hop-int", timeout=5))
+def test_fetch_url_blocks_internal_redirect(seekmcp, srv):
+    out = _run(seekmcp.fetch_url(url=f"{srv.url}/hop-int", timeout=5))
     assert out == "Error: Redirected to internal URL"
     assert "/internal" not in srv.hits, "redirect target was requested anyway"
 
 
-def test_fetch_url_follows_safe_redirect(webmcp, srv):
-    out = _run(webmcp.fetch_url(url=f"{srv.url}/hop302", timeout=5,
+def test_fetch_url_follows_safe_redirect(seekmcp, srv):
+    out = _run(seekmcp.fetch_url(url=f"{srv.url}/hop302", timeout=5,
                                 response_type="json", format="text"))
     assert '"method": "GET"' in out, out
 
@@ -199,36 +199,36 @@ def test_fetch_url_follows_safe_redirect(webmcp, srv):
 # --- post_url ---------------------------------------------------------------
 
 
-def test_post_url_sends_body(webmcp, srv):
+def test_post_url_sends_body(seekmcp, srv):
     # _run_clean: a raw str body must not trigger httpx's "use content=" deprecation
-    out = _run_clean(webmcp.post_url(url=f"{srv.url}/echo", data="a=1", timeout=5))
+    out = _run_clean(seekmcp.post_url(url=f"{srv.url}/echo", data="a=1", timeout=5))
     assert out.startswith("## POST URL Results"), out
     assert '"method": "POST"' in out and '"len": 3' in out, out
 
 
-def test_post_url_307_keeps_method_and_body(webmcp, srv):
+def test_post_url_307_keeps_method_and_body(seekmcp, srv):
     # A 307 re-sends the POST body to the redirect target — which is why the
     # redirect guard has to run BEFORE the request, not after.
-    out = _run(webmcp.post_url(url=f"{srv.url}/hop307", data="a=1", timeout=5))
+    out = _run(seekmcp.post_url(url=f"{srv.url}/hop307", data="a=1", timeout=5))
     assert '"method": "POST"' in out and '"len": 3' in out, out
 
 
-def test_post_url_302_becomes_get(webmcp, srv):
+def test_post_url_302_becomes_get(seekmcp, srv):
     # httpx semantics: a 302 to a POST is re-issued as GET without the body.
-    out = _run(webmcp.post_url(url=f"{srv.url}/hop302", data="a=1", timeout=5))
+    out = _run(seekmcp.post_url(url=f"{srv.url}/hop302", data="a=1", timeout=5))
     assert '"method": "GET"' in out and '"len": 0' in out, out
 
 
-def test_post_url_blocks_internal_redirect(webmcp, srv):
-    out = _run(webmcp.post_url(url=f"{srv.url}/hop-int", data="a=1", timeout=5))
+def test_post_url_blocks_internal_redirect(seekmcp, srv):
+    out = _run(seekmcp.post_url(url=f"{srv.url}/hop-int", data="a=1", timeout=5))
     assert out == "Error: Redirected to internal URL"
     assert "/internal" not in srv.hits, "redirect target was posted to anyway"
 
 
-def test_post_url_rejects_oversize(webmcp, monkeypatch, srv):
+def test_post_url_rejects_oversize(seekmcp, monkeypatch, srv):
     # post_url has no max_size parameter — it relies on the module ceiling.
-    monkeypatch.setattr(webmcp, "_MAX_RESPONSE_BYTES", 1024)
-    out = _run_clean(webmcp.post_url(url=f"{srv.url}/big", data="a=1", timeout=5))
+    monkeypatch.setattr(seekmcp, "_MAX_RESPONSE_BYTES", 1024)
+    out = _run_clean(seekmcp.post_url(url=f"{srv.url}/big", data="a=1", timeout=5))
     assert out == "Error: Response size exceeds maximum allowed size (1,024 bytes)."
 
 
@@ -236,7 +236,7 @@ def test_post_url_rejects_oversize(webmcp, monkeypatch, srv):
 
 
 def test_real_internal_guard_refuses_loopback():
-    mod = importlib.import_module("webmcp_fastmcp")
+    mod = importlib.import_module("seekmcp_fastmcp")
     out = _run(mod.fetch_url(url="http://127.0.0.1:9/x", timeout=5))
     assert out == "Error: Internal URLs are not allowed for security reasons"
     out = _run(mod.post_url(url="http://127.0.0.1:9/x", data="a=1", timeout=5))

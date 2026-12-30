@@ -43,7 +43,7 @@ services:
         GIT_SHA: ${GIT_SHA:-unknown}
     network_mode: host            # canonical ports + host-side DSNs/presets
     environment:
-      TOOLS_LIST: "simplemcp convertermcp webmcp memorymcp ragmcp databasemcp"
+      TOOLS_LIST: "simplemcp convertermcp seekmcp memorymcp ragmcp databasemcp"
       MCP_NODE_NAME: work
       MCP_NODE_CENTRAL_URL: http://127.0.0.1:8200
     volumes:

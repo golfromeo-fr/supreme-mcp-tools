@@ -5,7 +5,7 @@
 # (startcluster precedent: wrapper at root, logic in a subdir, no drift).
 #
 # Default reproduces the historical root script byte-for-byte:
-#   ./launchmcp.py --health-check-logs disable simplemcp ragmcp webmcp memorymcp databasemcp convertermcp
+#   ./launchmcp.py --health-check-logs disable simplemcp ragmcp seekmcp memorymcp databasemcp convertermcp
 #
 # Precedence: CLI flag > process env > .env > default.
 # Unrecognized args are forwarded verbatim to the engine.
@@ -15,12 +15,15 @@ set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 
 # --- knobs: process env beats .env, flags beat both --------------------------
-eval "$(smc_env_export STARTLAUNCHER_TOOLS STARTLAUNCHER_ENGINE \
-                          STARTLAUNCHER_HEALTH_CHECK_LOGS STARTLAUNCHER_VERBOSE \
-                          STARTLAUNCHER_SKIP_DEPS)"
+SMC_ENV_EXPORTS="$(smc_env_export STARTLAUNCHER_TOOLS STARTLAUNCHER_ENGINE \
+                                  STARTLAUNCHER_HEALTH_CHECK_LOGS STARTLAUNCHER_VERBOSE \
+                                  STARTLAUNCHER_SKIP_DEPS)" \
+    || smc_die "could not load .env; check Python/python-dotenv availability"
+eval "$SMC_ENV_EXPORTS"
+unset SMC_ENV_EXPORTS
 
 ENGINE="${STARTLAUNCHER_ENGINE:-legacy}"
-TOOLS="${STARTLAUNCHER_TOOLS:-simplemcp ragmcp webmcp memorymcp databasemcp convertermcp}"
+TOOLS="${STARTLAUNCHER_TOOLS:-simplemcp ragmcp seekmcp memorymcp databasemcp convertermcp}"
 HEALTH_LOGS="${STARTLAUNCHER_HEALTH_CHECK_LOGS:-disable}"
 VERBOSE=0
 case "${STARTLAUNCHER_VERBOSE:-0}" in
@@ -43,7 +46,7 @@ usage: scripts/startlauncher.sh [options]
 First-class options:
   -t, --tools LIST        tools to launch, space/comma separated
                           (default: $STARTLAUNCHER_TOOLS, else
-                          simplemcp ragmcp webmcp memorymcp databasemcp convertermcp)
+                          simplemcp ragmcp seekmcp memorymcp databasemcp convertermcp)
   --all                   launch ALL discovered tools (no positional filter)
   --engine legacy|modern  legacy = ./launchmcp.py (default; the only entry with
                           --dry-run/--list-tools/--health-check-*/--no-sync-tools)

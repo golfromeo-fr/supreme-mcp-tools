@@ -8,7 +8,7 @@
 python3 requirements_manager.py install   # all manifests, one CPU-safe pip call (startlauncher auto-syncs on manifest change)
 
 # Primary entry point (new style)
-python -m launcher --tools webmcp,simplemcp   # start specific tools
+python -m launcher --tools seekmcp,simplemcp   # start specific tools
 python -m launcher --management-port 8200    # start with mgmt API
 python -m launcher --no-management           # skip central mgmt server
 python -m launcher --debug                   # DEBUG logging
@@ -18,7 +18,7 @@ python -m launcher --debug                   # DEBUG logging
 # `python -m launcher` CLI doesn't expose. Use it when you need a dry-run
 # or a tool listing.
 python launchmcp.py --list-tools             # show discovered tools
-python launchmcp.py --dry-run webmcp         # preview without starting
+python launchmcp.py --dry-run seekmcp         # preview without starting
 
 # UI
 python -m mcp_ui                             # NiceGUI management UI (port 8400)
@@ -189,6 +189,10 @@ The `api_key` MUST be nested under `"auth"` — `load_auth_config()` reads `conf
 A bare top-level `"api_key"` is invisible to the auth system. `tools/<name>/config.json` is machine-written by the management server API — preserve its JSON structure when editing.
 
 `tools/*/config.json` is **gitignored runtime state** (untracked 2026-10-17 — it carries the real key; the six historical values are public in git history, rotation declined by user decision). The committed template is `tools/<name>/config.example.json` (placeholder `CHANGE-ME-<name>-api-key`); the launcher bootstraps `config.json` from it on first boot (`tool_discovery._bootstrap_config`, loud warning, never overwrites), and `<NAME>_API_KEY` / `MCP_API_KEY` env vars still beat the file. Never `git add -f` a real `config.json`; guard test: `tests/test_tool_config_examples.py`.
+
+### Tool rename (machine-local state)
+
+After `git mv tools/<old> tools/<new>`, renaming `<new>_fastmcp.py`, and rewriting the tracked references, run `python3 scripts/rename_tool.py OLD NEW` once on every machine that holds gitignored local state (rewrites `tools_config.json`, `users.json`, `<OLD>.json` state, `utcp-client.*`, repo `.env`; reports — never edits — harness configs, stale `tools/OLD/`, bundles). Not wired into startlauncher — renames are one-time events. Details: `scripts/README.md`.
 
 ### FastMCP tool registration
 

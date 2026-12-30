@@ -64,10 +64,10 @@ native sweeps are done, and warn that it kills the harness's own sessions.
 | `mcp__simplemcp__square` | `{"value": 7}` | yes → 49 |
 | `mcp__simplemcp__greet` | `{"name": "smoke", "greeting": "Howdy"}` | yes → "Howdy, smoke!" |
 | `mcp__simplemcp__get_secret` | `{}` | returns the SIMPLEMCP_SECRET fixture — may be masked server-side (`disabled_tools`); a masked call fails "Unknown tool" by design, and sweep_all.py auto-skips masked functions as SKIP |
-| webmcp `brave_search_api` | `{"query": "...", "count": 3}` | 429 = upstream rate limit, not a defect |
-| webmcp `google_search_api` | `{"query": "..."}` | no |
-| webmcp `post_url` | `https://httpbin.org/post` + small JSON body | echoed payload |
-| webmcp `fetch_url` | `{"url": "https://example.com"}` | assert: status 200 AND body contains "Example Domain" AND no U+FFFD replacement chars |
+| seekmcp `brave_search_api` | `{"query": "...", "count": 3}` | 429 = upstream rate limit, not a defect |
+| seekmcp `google_search_api` | `{"query": "..."}` | no |
+| seekmcp `post_url` | `https://httpbin.org/post` + small JSON body | echoed payload |
+| seekmcp `fetch_url` | `{"url": "https://example.com"}` | assert: status 200 AND body contains "Example Domain" AND no U+FFFD replacement chars |
 
 For functions not listed: read the input schema from the session's tool
 definition or the tool's `config.json`, pick minimal safe args, and skip with
@@ -156,7 +156,7 @@ Cautions:
   `execute_sql` (which commits).
 - Ports: MCP 8000, mgmt 8110 (pinned via `databasemcp_mgmt` in ports.json — ABOVE the auto-allocation corridor; a pin at 8100 collided with simplemcp's floor grab, 2026-09-07).
 
-### webmcp notes (updated 2026-08-27)
+### seekmcp notes (updated 2026-08-27)
 
 - **`brave_search_web` is NOT TESTED — user directive (2026-08-27).** The
   function is not meant to be used but cannot be hidden server-side, so it is
@@ -173,7 +173,7 @@ Both run against a launcher you started, using the fastmcp >=4 client in the
 active interpreter; ports/keys resolve from repo config automatically.
 
 - **`scripts/sweep_all.py`** — full safe-function sweep of every running
-  server (`--only simplemcp,webmcp` to narrow). Encodes the expectations
+  server (`--only simplemcp,seekmcp` to narrow). Encodes the expectations
   table above: brave_search_web never called (user directive), fetch_url
   asserted for clean decode. Exit code = unexpected failures, so it is
   scriptable.

@@ -76,7 +76,7 @@ class TestPinnedMgmtFallback(unittest.TestCase):
 
 class TestMgmtPinNameFallback(unittest.TestCase):
     """F16 (review 2026-12-03): both entry points request "<tool>_mgmt" while
-    ports.json pins the BARE tool name (webmcp: 8101, ...). allocate_port used to
+    ports.json pins the BARE tool name (seekmcp: 8101, ...). allocate_port used to
     read the pin dict directly, so every mgmt pin was ignored and mgmt ports
     drifted run to run. (A first fix patched only get_manual_port — which
     allocate_port never called — so this test exercises allocate_port itself.)"""

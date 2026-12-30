@@ -345,7 +345,7 @@ class TestPresetGrants:
         assert preset_grant_error("02", "pg", "02", "alice", "user", ["02"]) is None
         assert preset_grant_error("02", "pg", "02", "alice", "user", ["pg"]) is None
         # not granted
-        err = preset_grant_error("02", "pg", "02", "alice", "user", ["webmcp"])
+        err = preset_grant_error("02", "pg", "02", "alice", "user", ["seekmcp"])
         assert err is not None and "not granted" in err
 
 

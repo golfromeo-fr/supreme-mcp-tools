@@ -19,7 +19,7 @@ Usage in each *_fastmcp.py:
 
     from tools.shared.server_factory import create_fastmcp_server, get_transport_app, DEFAULT_HOST
 
-    mcp = create_fastmcp_server("webmcp")
+    mcp = create_fastmcp_server("seekmcp")
     app = get_transport_app(mcp)
     uvicorn.run(app, host=DEFAULT_HOST, port=MCP_PORT)
 """

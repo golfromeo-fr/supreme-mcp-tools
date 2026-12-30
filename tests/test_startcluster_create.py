@@ -100,7 +100,7 @@ def base(sandbox):
     return free_base(sandbox)
 
 
-ALL_TOOLS = "databasemcp webmcp simplemcp convertermcp ragmcp memorymcp"
+ALL_TOOLS = "databasemcp seekmcp simplemcp convertermcp ragmcp memorymcp"
 
 
 # ── happy paths ──────────────────────────────────────────────────────────
@@ -126,7 +126,7 @@ def test_create_all_six_tools_no_collision(sandbox, base):
     r = run_create(sandbox, "six", "--port-base", str(base), "--tools", ALL_TOOLS)
     assert r.returncode == 0, r.stderr
     e = registry(sandbox, "six")
-    assert e["ports"]["tools"] == {"databasemcp": base + 2, "webmcp": base + 3,
+    assert e["ports"]["tools"] == {"databasemcp": base + 2, "seekmcp": base + 3,
                                    "simplemcp": base + 4, "convertermcp": base + 5,
                                    "ragmcp": base + 6, "memorymcp": base + 7}
     every = [e["ports"]["central"], *e["ports"]["tools"].values()]
@@ -381,7 +381,7 @@ def test_create_work_layout_registry_and_env_rewrite(sandbox, bundle):
     e = registry(sandbox, "gworkp")
     assert e["layout"] == "work"
     assert e["ports"]["central"] == 8200 and e["ports"]["db"] == 5433
-    assert e["ports"]["tools"] == {"databasemcp": 8000, "webmcp": 8001,
+    assert e["ports"]["tools"] == {"databasemcp": 8000, "seekmcp": 8001,
                                    "simplemcp": 8002, "convertermcp": 8003,
                                    "ragmcp": 8004, "memorymcp": 8005}
     env = (sandbox / "deploy" / "gworkp.env").read_text()

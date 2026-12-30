@@ -829,14 +829,14 @@ valid_cluster_name() {
 # ---------- custom clusters (registry, plans V4) ----------
 CANONICAL_TOOL_PORT() { # tool -> container port (config/ports.json assignments)
   case "$1" in
-    databasemcp) echo 8000 ;; webmcp) echo 8001 ;; simplemcp) echo 8002 ;;
+    databasemcp) echo 8000 ;; seekmcp) echo 8001 ;; simplemcp) echo 8002 ;;
     convertermcp) echo 8003 ;; ragmcp) echo 8004 ;; memorymcp) echo 8005 ;;
     *) echo 0 ;;
   esac
 }
 
 create_cluster() { # name [flags]: --nodes 1|2 --topology pg|turso --tools "..." --port-base N --layout custom|work -b <bundle>
-  local name="" nodes=1 topology="pg" tools="simplemcp convertermcp webmcp" port_base="" bundle="" layout="custom"
+  local name="" nodes=1 topology="pg" tools="simplemcp convertermcp seekmcp" port_base="" bundle="" layout="custom"
   while [ $# -gt 0 ]; do
     case "$1" in
       --nodes) nodes="$2"; shift 2 ;;
@@ -923,7 +923,7 @@ create_cluster() { # name [flags]: --nodes 1|2 --topology pg|turso --tools "..."
 import json, sys, datetime
 name, nodes, topology, tools, port_base, bundle, layout = sys.argv[1:8]
 tool_list = tools.split()
-PORT = {"databasemcp": 8000, "webmcp": 8001, "simplemcp": 8002,
+PORT = {"databasemcp": 8000, "seekmcp": 8001, "simplemcp": 8002,
         "convertermcp": 8003, "ragmcp": 8004, "memorymcp": 8005}
 if layout == "work":
     # canonical ports; recorded for attribution/probes (host networking)

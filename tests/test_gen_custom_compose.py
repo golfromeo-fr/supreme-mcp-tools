@@ -27,13 +27,13 @@ def make_entry(**over):
         "name": "g1-pg",
         "nodes": 1,
         "topology": "pg",
-        "tools": ["databasemcp", "webmcp", "simplemcp", "convertermcp",
+        "tools": ["databasemcp", "seekmcp", "simplemcp", "convertermcp",
                   "ragmcp", "memorymcp"],
         "port_base": 20000,
         "ports": {
             "central": 20000,
             "central2": None,
-            "tools": {"databasemcp": 20002, "webmcp": 20003,
+            "tools": {"databasemcp": 20002, "seekmcp": 20003,
                       "simplemcp": 20004, "convertermcp": 20005,
                       "ragmcp": 20006, "memorymcp": 20007},
         },
@@ -90,7 +90,7 @@ def test_node_service_shape():
     doc = gen(make_entry())
     n1 = doc["services"]["node1"]
     assert n1["environment"]["TOOLS_LIST"] == \
-        "databasemcp webmcp simplemcp convertermcp ragmcp memorymcp"
+        "databasemcp seekmcp simplemcp convertermcp ragmcp memorymcp"
     assert n1["environment"]["MCP_NODE_NAME"] == "node1"
     assert n1["environment"]["MCP_NODE_CENTRAL_URL"] == "http://node1:8200"
     assert n1["env_file"] == ["./g1-pg.env"]
@@ -102,7 +102,7 @@ def test_node_publishes_central_plus_each_tool_on_canonical_container_port():
     # central on the registry's central, each tool on its canonical in-container port
     assert "20000:8200" in ports
     assert "20002:8000" in ports   # databasemcp
-    assert "20003:8001" in ports   # webmcp
+    assert "20003:8001" in ports   # seekmcp
     assert "20004:8002" in ports   # simplemcp
     assert "20005:8003" in ports   # convertermcp
     assert "20006:8004" in ports   # ragmcp
@@ -128,7 +128,7 @@ def test_single_node_has_no_node2_and_depends_on_db_started():
 def test_two_nodes_shape():
     e = make_entry(nodes=2,
                    ports={"central": 20000, "central2": 21000,
-                          "tools": {"databasemcp": 20002, "webmcp": 20003,
+                          "tools": {"databasemcp": 20002, "seekmcp": 20003,
                                     "simplemcp": 20004, "convertermcp": 20005,
                                     "ragmcp": 20006, "memorymcp": 20007}})
     doc = gen(e)
@@ -173,7 +173,7 @@ def test_generated_yaml_round_trips_through_compose_shape():
 def make_work_entry(**over):
     e = make_entry(name="gwork-pg", layout="work", nodes=1,
                    ports={"central": 8200, "central2": None, "db": 5433,
-                          "tools": {"databasemcp": 8000, "webmcp": 8001,
+                          "tools": {"databasemcp": 8000, "seekmcp": 8001,
                                     "simplemcp": 8002, "convertermcp": 8003,
                                     "ragmcp": 8004, "memorymcp": 8005}})
     e.update(over)

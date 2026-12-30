@@ -26,7 +26,7 @@ fi
 # Check if MCP tools are running
 echo -e "${YELLOW}Checking if MCP tools are running...${NC}"
 
-TOOLS=("webmcp:9001" "simplemcp:9012" "ragmcp:9014")
+TOOLS=("seekmcp:9001" "simplemcp:9012" "ragmcp:9014")
 RUNNING=0
 NOT_RUNNING=()
 
@@ -50,7 +50,7 @@ if [ ${#NOT_RUNNING[@]} -gt 0 ]; then
     done
     echo ""
     echo -e "${YELLOW}To start the tools, run:${NC}"
-    echo -e "  ${BLUE}./launchmcp.py simplemcp ragmcp webmcp${NC}"
+    echo -e "  ${BLUE}./launchmcp.py simplemcp ragmcp seekmcp${NC}"
     echo ""
     read -p "Do you want to continue anyway? (y/N) " -n 1 -r
     echo
@@ -106,8 +106,8 @@ while [[ $# -gt 0 ]]; do
             echo ""
             echo "Examples:"
             echo "  $0                          # Test all tools"
-            echo "  $0 --tools webmcp           # Test only webmcp"
-            echo "  $0 -t webmcp,simplemcp    # Test multiple tools (comma-separated)"
+            echo "  $0 --tools seekmcp           # Test only seekmcp"
+            echo "  $0 -t seekmcp,simplemcp    # Test multiple tools (comma-separated)"
             echo "  $0 --verbose                # Enable verbose output"
             exit 0
             ;;

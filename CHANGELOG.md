@@ -4,6 +4,9 @@ All notable changes to the MCP Launcher will be documented in this file.
 
 ## [Unreleased]
 
+### 2026-12-30 — rename: webmcp → seekmcp
+- **Tool renamed to `seekmcp`** (dir, entry point, configs, env keys, tests, docs, runtime state). "WebMCP" is now a proper noun — the proposed W3C/Chrome browser standard (webmcp.org) for pages exposing their own tools — so a search/fetch server named `webmcp` is ambiguous to agents and clients; the MCP registry space is also crowded with near-names (weblens, searchmcp, fetchmcp, Dive). `seek` describes search+fetch, is 7 chars, keeps the `*mcp` family, and has zero collisions (web + GitHub verified). Ports, API keys, and tool functions (`brave_search_api`, `google_search_api`, `fetch_url`, `post_url`, `brave_search_web`) are unchanged; URLs keep working under old client nicknames — relabel clients at leisure.
+
 ### 2026-10-05 — feat(grounds): probe suite deepened (ragmcp indexer, databasemcp, mask push, automated switch) + code-drift detection
 - **Three new pod probes** (15 total per ground): (12) the ragmcp INDEXER SUBPROCESS actually starts and produces its collection — it previously died silently at import (`tiktoken` missing from the pod image; the bare import also defeated the indexer's own documented fallback — now guarded AND declared in requirements.txt); (13) databasemcp executes real SQL against the ground's own state db (connect_database + query + disconnect; a raw DSN in `query`'s connection= is a NAME not a DSN — live-verified); (14) central mask-push propagation: unauthenticated writes rejected, a pushed mask reaches the RUNNING node's tools/list, revert restores it (the E1 control plane, live-proven on a pod).
 - **Automated switch round trip** (tests/test_pod_switch.py): pg → turso → pg on work-layout grounds, password + users preserved — replaces the retired manual-rehearsal idea; runs inside `./startgrounds probe` for work-layout grounds (2m39s live).

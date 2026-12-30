@@ -12,7 +12,7 @@ Examples:
     python -m launcher --management-port 8200
 
     # Start with specific tools
-    python -m launcher --tools webmcp,simplemcp
+    python -m launcher --tools seekmcp,simplemcp
 
     # Start with custom config
     python -m launcher --config /path/to/config.json
@@ -128,7 +128,7 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         epilog="""
 Examples:
   %(prog)s --management-port 8200
-  %(prog)s --tools webmcp,simplemcp
+  %(prog)s --tools seekmcp,simplemcp
   %(prog)s --config /path/to/config.json
   %(prog)s --debug
         """

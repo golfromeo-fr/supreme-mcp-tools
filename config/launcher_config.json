@@ -1,6 +1,6 @@
 {
   "toolDirectories": [
-    "tools/webmcp",
+    "tools/seekmcp",
     "tools/databasemcp",
     "tools/simplemcp",
     "tools/convertermcp",

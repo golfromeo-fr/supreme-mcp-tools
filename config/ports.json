@@ -43,7 +43,7 @@
   },
   "assignments": {
     "mcp": {
-      "webmcp": 8001,
+      "seekmcp": 8001,
       "simplemcp": 8002,
       "convertermcp": 8003,
       "ragmcp": 8004,
@@ -51,7 +51,7 @@
       "databasemcp": 8000
     },
     "mgmt": {
-      "webmcp": 8101,
+      "seekmcp": 8101,
       "simplemcp": 8102,
       "convertermcp": 8103,
       "ragmcp": 8104,

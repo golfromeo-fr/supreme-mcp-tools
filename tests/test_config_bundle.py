@@ -38,7 +38,7 @@ USERS_JSON = {
         "tester": {"mcp_key": "tester-key", "password_hash": "pbkdf2$def", "role": "user"},
     },
 }
-TOOLCFG = {"disabled_tools": ["brave_search_web"], "tools": {"webmcp": ["fetch_url"]}, "version": 1}
+TOOLCFG = {"disabled_tools": ["brave_search_web"], "tools": {"seekmcp": ["fetch_url"]}, "version": 1}
 
 
 def run(cmd, **kw):
@@ -59,7 +59,7 @@ def sandbox(tmp_path, monkeypatch):
     (config / "ports.example.json").write_text('{"EXAMPLE": true}')
     (config / "launcher_config.json").write_text('{"logging": {}}')
 
-    for tool in ("memorymcp", "webmcp"):
+    for tool in ("memorymcp", "seekmcp"):
         d = root / "tools" / tool
         d.mkdir(parents=True)
         (d / "config.json").write_text(json.dumps({"auth": {"api_key": f"{tool}-key"}}))
@@ -149,7 +149,7 @@ def test_redact(sandbox, tmp_path):
     users = json.loads((bundle / "identity" / "users.json").read_text())
     assert users["users"]["admin"]["mcp_key"] == "__REDACTED__"
     assert users["users"]["tester"]["password_hash"] == "__REDACTED__"
-    tool = json.loads((bundle / "tools" / "webmcp" / "config.json").read_text())
+    tool = json.loads((bundle / "tools" / "seekmcp" / "config.json").read_text())
     assert tool["auth"]["api_key"] == "__REDACTED__"
     assert json.loads((bundle / "manifest.json").read_text())["redacted"] is True
 
@@ -158,11 +158,11 @@ def test_history_and_junk_never_harvested(sandbox, tmp_path):
     (sandbox / ".env~").write_text("OLD=1\n")
     home_store = Path(sandbox).home() / ".config/supreme-mcp-tools"
     (home_store / "users.json.lock").write_text("")
-    (home_store / "webmcp.json").write_text('{"mutations": []}')
+    (home_store / "seekmcp.json").write_text('{"mutations": []}')
     bundle = tmp_path / "b"
     assert harvest(sandbox, str(bundle)).returncode == 0
     names = {p.name for p in bundle.rglob("*") if p.is_file()}
-    assert ".env~" not in names and "users.json.lock" not in names and "webmcp.json" not in names
+    assert ".env~" not in names and "users.json.lock" not in names and "seekmcp.json" not in names
 
 
 def test_rerun_overwrites_and_refreshes_manifest(sandbox, tmp_path):

@@ -28,7 +28,7 @@ services:
         IMAGE_VERSION: ${IMAGE_VERSION:-dev}
         GIT_SHA: ${GIT_SHA:-unknown}
     environment:
-      TOOLS_LIST: "simplemcp convertermcp webmcp"
+      TOOLS_LIST: "simplemcp convertermcp seekmcp"
       MCP_NODE_NAME: node1
       MCP_NODE_CENTRAL_URL: http://node1:8200
     volumes:
@@ -57,7 +57,7 @@ services:
         IMAGE_VERSION: ${IMAGE_VERSION:-dev}
         GIT_SHA: ${GIT_SHA:-unknown}
     environment:
-      TOOLS_LIST: "simplemcp convertermcp webmcp"
+      TOOLS_LIST: "simplemcp convertermcp seekmcp"
       MCP_NODE_NAME: node2
       MCP_NODE_CENTRAL_URL: http://node2:8200
     volumes:

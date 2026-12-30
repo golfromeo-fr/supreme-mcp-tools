@@ -6,7 +6,7 @@ ONE implementation of the LRU/TTL/size-bounded cache logic repo-wide (plan C1):
 TTL, optional size bound, periodic expired-entry sweep and hit/miss stats.
 Callers needing an async API wrap it — see
 `launcher/distributed_registry.py:CacheManager` (thin asyncio facade) and
-`tools/webmcp/webmcp_fastmcp.py:SimpleCache` (thin subclass pinning MAX_SIZE).
+`tools/seekmcp/seekmcp_fastmcp.py:SimpleCache` (thin subclass pinning MAX_SIZE).
 """
 
 import time
@@ -30,7 +30,7 @@ class TTLCache:
     - Size: bounded by ``max_size`` entries (``None`` = unbounded).  When the
       bound is hit, expired entries are purged before any live LRU entry is
       evicted.  Subclasses may instead pin a ``MAX_SIZE`` class attribute
-      (legacy webmcp.SimpleCache name); it wins over ``max_size`` and may be
+      (legacy seekmcp.SimpleCache name); it wins over ``max_size`` and may be
       overridden per instance.
     """
 

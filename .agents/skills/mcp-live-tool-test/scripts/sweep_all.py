@@ -9,7 +9,7 @@ never FAIL — using the same masked_tools() rule the servers enforce.
 
 Usage:
     python .agents/skills/mcp-live-tool-test/scripts/sweep_all.py
-    python .agents/skills/mcp-live-tool-test/scripts/sweep_all.py --only simplemcp,webmcp
+    python .agents/skills/mcp-live-tool-test/scripts/sweep_all.py --only simplemcp,seekmcp
 
 Requires: fastmcp >= 4 installed in the interpreter (env_python has 4.0.0b3)
 and the launcher running.
@@ -54,7 +54,7 @@ CALLS = {
         ("explain_plan", {"sql": "SELECT * FROM sweep_t"}),
         ("disconnect_database", {"name": "sweep"}),
     ],
-    "webmcp": [
+    "seekmcp": [
         ("brave_search_api", {"query": "example domain info", "count": 3}),
         ("google_search_api", {"query": "smoke test", "num": 3}),
         ("fetch_url", {"url": "https://example.com"}),
@@ -116,7 +116,7 @@ def port_open(port: float) -> bool:
 def classify(server, fn, out):
     """fetch_url doubles as the Content-Encoding regression probe (bug fixed
     2026-08-27): mojibake or missing body text means the decode bug is back."""
-    if server == "webmcp" and fn == "fetch_url":
+    if server == "seekmcp" and fn == "fetch_url":
         if "Example Domain" in out and "\ufffd" not in out:
             return "PASS"
         return "FAIL"

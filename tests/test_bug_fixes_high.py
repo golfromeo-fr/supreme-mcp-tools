@@ -92,7 +92,7 @@ class TestHIGH7RateLimiterThreadSafety(unittest.TestCase):
     def test_rate_limiter_uses_threading_lock(self):
         from launcher.security.rate_limit import RateLimiter
         rl = RateLimiter(requests_per_minute=10)
-        self.assertIsInstance(rl._lock, threading.Lock)
+        self.assertIsInstance(rl._lock, type(threading.Lock()))
 
     def test_concurrent_is_allowed(self):
         from launcher.security.rate_limit import RateLimiter
@@ -241,7 +241,7 @@ class TestHIGH16AsyncToThread(unittest.TestCase):
     """HIGH-16: google_search_api blocks async event loop."""
 
     def test_asyncio_to_thread_in_source(self):
-        source = (PROJECT_ROOT / "tools/webmcp/webmcp_fastmcp.py").read_text()
+        source = (PROJECT_ROOT / "tools/seekmcp/seekmcp_fastmcp.py").read_text()
         google_section = source[source.find("async def google_search_api"):]
         chunk = google_section[:3000]
         self.assertIn("asyncio.to_thread", chunk)
@@ -251,13 +251,13 @@ class TestHIGH17HtmlToMarkdownDedup(unittest.TestCase):
     """HIGH-17: _html_to_markdown duplicates nested content."""
 
     def test_visited_set_in_render(self):
-        source = (PROJECT_ROOT / "tools/webmcp/webmcp_fastmcp.py").read_text()
+        source = (PROJECT_ROOT / "tools/seekmcp/seekmcp_fastmcp.py").read_text()
         md_section = source[source.find("def _html_to_markdown"):]
         chunk = md_section[:2000]
         self.assertIn("_visited", chunk)
 
     def test_no_descendants_iteration(self):
-        source = (PROJECT_ROOT / "tools/webmcp/webmcp_fastmcp.py").read_text()
+        source = (PROJECT_ROOT / "tools/seekmcp/seekmcp_fastmcp.py").read_text()
         md_section = source[source.find("def _html_to_markdown"):]
         chunk = md_section[:2000]
         # Old code used soup.descendants; new code should not

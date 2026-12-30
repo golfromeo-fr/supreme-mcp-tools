@@ -97,7 +97,7 @@ def get_disabled_tools(server_name: str, config_path: Path | None = None) -> lis
     Get list of disabled tools for a specific MCP server.
 
     Args:
-        server_name: Name of the MCP server (e.g., 'webmcp', 'ragmcp')
+        server_name: Name of the MCP server (e.g., 'seekmcp', 'ragmcp')
         config_path: Optional path to config file
 
     Returns:
@@ -136,7 +136,7 @@ def set_disabled_tools(server_name: str, disabled_list: list[str], config_path: 
     Set disabled tools for a specific MCP server.
 
     Args:
-        server_name: Name of the MCP server (e.g., 'webmcp', 'ragmcp')
+        server_name: Name of the MCP server (e.g., 'seekmcp', 'ragmcp')
         disabled_list: List of tool names to disable
         config_path: Optional path to config file
     """

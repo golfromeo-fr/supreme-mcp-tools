@@ -33,37 +33,37 @@ class TestSimpleMCPFixes:
         assert "fef_lifespan_http_server" not in content
 
 
-class TestWebMCPFixes:
-    """Verify webmcp critical fixes."""
+class TestSeekMCPFixes:
+    """Verify seekmcp critical fixes."""
 
     def test_internal_ip_blocking_function_exists(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         assert "_is_internal_url" in content, "_is_internal_url function missing"
 
     def test_internal_ip_blocks_localhost(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         assert "_is_internal_url" in content, "_is_internal_url function/import missing"
         assert "is_internal_url" in content, "is_internal_url import missing"
 
     def test_internal_ip_blocks_private_ranges(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         assert "_is_internal_url" in content, "_is_internal_url function/import missing"
         assert "max_redirects" in content, "max_redirects limit missing"
 
     def test_fetch_url_uses_internal_ip_check(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         fetch_fn_start = content.find('async def fetch_url(')
         assert fetch_fn_start != -1
         fetch_body = content[fetch_fn_start:fetch_fn_start + 2000]
         assert "_is_internal_url" in fetch_body
 
     def test_thread_safe_cache_has_lock(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         assert "threading.RLock()" in content
         assert "with self.lock:" in content
 
     def test_thread_safe_cache_all_methods_locked(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         cache_start = content.find("class SimpleCache:")
         cache_end = content.find("_cache = SimpleCache")
         cache_class = content[cache_start:cache_end]
@@ -74,27 +74,27 @@ class TestWebMCPFixes:
         )
 
     def test_brave_search_api_metrics_on_missing_key(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         fn_start = content.find('async def brave_search_api(')
         fn_end = content.find('@mcp.tool()', fn_start + 1) if content.find('@mcp.tool()', fn_start + 1) != -1 else len(content)
         fn_body = content[fn_start:fn_end]
-        assert 'webmcp_metrics["search_errors"]' in fn_body or "search_errors" in fn_body
+        assert 'seekmcp_metrics["search_errors"]' in fn_body or "search_errors" in fn_body
 
     def test_google_search_api_metrics_on_missing_key(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         fn_start = content.find('async def google_search_api(')
         fn_end = content.find('@mcp.tool()', fn_start + 1) if content.find('@mcp.tool()', fn_start + 1) != -1 else len(content)
         fn_body = content[fn_start:fn_end]
-        assert 'webmcp_metrics["search_errors"]' in fn_body or "search_errors" in fn_body
+        assert 'seekmcp_metrics["search_errors"]' in fn_body or "search_errors" in fn_body
 
     def test_no_unused_lifespan_globals(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         assert "fef_lifespan_manager" not in content
         assert "fef_lifespan_registry" not in content
         assert "fef_lifespan_http_server" not in content
 
     def test_uvicorn_has_lifespan(self):
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         assert 'lifespan="on"' in content
 
 
@@ -165,8 +165,8 @@ class TestInternalIPFunction:
     """Test _is_internal_url function directly."""
 
     def _import_function(self):
-        sys.path.insert(0, str(Path(__file__).parent.parent / "tools" / "webmcp"))
-        from webmcp_fastmcp import _is_internal_url
+        sys.path.insert(0, str(Path(__file__).parent.parent / "tools" / "seekmcp"))
+        from seekmcp_fastmcp import _is_internal_url
         return _is_internal_url
 
     def test_blocks_localhost(self):
@@ -198,8 +198,8 @@ class TestThreadSafeCache:
     """Test SimpleCache thread safety directly."""
 
     def _import_cache(self):
-        sys.path.insert(0, str(Path(__file__).parent.parent / "tools" / "webmcp"))
-        from webmcp_fastmcp import SimpleCache
+        sys.path.insert(0, str(Path(__file__).parent.parent / "tools" / "seekmcp"))
+        from seekmcp_fastmcp import SimpleCache
         return SimpleCache
 
     def test_concurrent_access(self):

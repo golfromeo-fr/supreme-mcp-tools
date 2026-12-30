@@ -99,7 +99,7 @@ class Config:
     DEFAULT_CONFIG = {
         "toolDirectories": [
             # Relative paths from supreme-mcp-tools root
-            "tools/webmcp",
+            "tools/seekmcp",
             "tools/databasemcp",
             "tools/simplemcp",
             "tools/convertermcp",
@@ -113,14 +113,14 @@ class Config:
             "portRange": [8000, 8099],
             "ports": {
                 "databasemcp": 8000,
-                "webmcp": 8001,
+                "seekmcp": 8001,
                 "simplemcp": 8002,
                 "convertermcp": 8003,
                 "ragmcp": 8004
             },
             "managementPorts": {
                 "databasemcp": 8100,
-                "webmcp": 8101,
+                "seekmcp": 8101,
                 "simplemcp": 8102,
                 "convertermcp": 8103,
                 "ragmcp": 8104
@@ -131,7 +131,7 @@ class Config:
             "manualPorts": {
                 "mcp": {
                     "databasemcp": 8000,
-                    "webmcp": 8001,
+                    "seekmcp": 8001,
                     "simplemcp": 8002,
                     "convertermcp": 8003,
                     "ragmcp": 8004

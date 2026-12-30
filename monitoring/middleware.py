@@ -196,7 +196,7 @@ class MetricsMiddleware(BaseHTTPMiddleware):
             return str(tool_param)
         
         # Try to extract from path
-        # Example: /tools/webmcp/messages/ -> webmcp
+        # Example: /tools/seekmcp/messages/ -> seekmcp
         path_parts = request.url.path.strip("/").split("/")
         if len(path_parts) >= 2 and path_parts[0] == "tools":
             return str(path_parts[1])
@@ -275,7 +275,7 @@ class MetricsContext:
     
     Usage:
         async def my_endpoint(request: Request):
-            async with MetricsContext(request, "webmcp", "search") as ctx:
+            async with MetricsContext(request, "seekmcp", "search") as ctx:
                 # Your endpoint logic here
                 ctx.set_status("success")
                 return {"result": "data"}
@@ -360,7 +360,7 @@ def track_metrics(
     Decorator for automatic metric recording of async functions.
     
     Usage:
-        @track_metrics(tool="webmcp", operation="search")
+        @track_metrics(tool="seekmcp", operation="search")
         async def search_tool(params):
             # Your implementation here
             return result

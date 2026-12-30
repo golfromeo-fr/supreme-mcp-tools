@@ -127,7 +127,7 @@ class ToolSettingsDialog:
         Initialize tool settings dialog.
 
         Args:
-            server_name: Name of the server (e.g., 'webmcp')
+            server_name: Name of the server (e.g., 'seekmcp')
             available_tools: List of available tool names
             on_save: Optional callback when settings are saved
         """

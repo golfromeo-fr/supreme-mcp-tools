@@ -3,7 +3,7 @@ Tests for the unified shared cache core (plan C1: ONE cache implementation).
 
 The LRU/TTL/size logic lives exactly once, in tools/shared/cache.py:TTLCache:
 - launcher.distributed_registry.CacheManager is a thin asyncio facade over it,
-- webmcp_fastmcp.SimpleCache is a thin subclass pinning MAX_SIZE=1000.
+- seekmcp_fastmcp.SimpleCache is a thin subclass pinning MAX_SIZE=1000.
 
 Complements the source-pinned bug-fix tests (MED-5, MED-9, MED-16, MED-21 in
 tests/test_bug_fixes_medium.py) by testing the SHARED core's behavior directly.
@@ -184,9 +184,9 @@ class TestCacheManagerFacade(unittest.TestCase):
 
         async def scenario():
             cache = CacheManager()
-            await cache.set("extensions:webmcp", [{"name": "x"}], ttl=60)
-            await cache.invalidate("extensions:webmcp")
-            self.assertIsNone(await cache.get("extensions:webmcp"))
+            await cache.set("extensions:seekmcp", [{"name": "x"}], ttl=60)
+            await cache.invalidate("extensions:seekmcp")
+            self.assertIsNone(await cache.get("extensions:seekmcp"))
             # Invalidating a missing key is a no-op
             await cache.invalidate("extensions:missing")
 
@@ -197,23 +197,23 @@ class TestCacheManagerFacade(unittest.TestCase):
 
         async def scenario():
             cache = CacheManager()
-            await cache.set("extensions:webmcp", 1, ttl=60)
+            await cache.set("extensions:seekmcp", 1, ttl=60)
             await cache.set("extensions:simplemcp", 2, ttl=60)
             await cache.set("other:key", 3, ttl=60)
             await cache.invalidate_prefix("extensions:")
-            self.assertIsNone(await cache.get("extensions:webmcp"))
+            self.assertIsNone(await cache.get("extensions:seekmcp"))
             self.assertIsNone(await cache.get("extensions:simplemcp"))
             self.assertEqual(await cache.get("other:key"), 3)
 
         _run(scenario())
 
 
-class TestWebmcpSimpleCacheSubclass(unittest.TestCase):
-    """webmcp.SimpleCache is a thin subclass of the shared core (MED-21)."""
+class TestSeekmcpSimpleCacheSubclass(unittest.TestCase):
+    """seekmcp.SimpleCache is a thin subclass of the shared core (MED-21)."""
 
     def _import(self):
-        sys.path.insert(0, str(PROJECT_ROOT / "tools/webmcp"))
-        from webmcp_fastmcp import SimpleCache
+        sys.path.insert(0, str(PROJECT_ROOT / "tools/seekmcp"))
+        from seekmcp_fastmcp import SimpleCache
         return SimpleCache
 
     def test_subclass_of_shared_core(self):

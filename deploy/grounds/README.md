@@ -18,7 +18,7 @@ One `<name>.spec` per ground — `<key> <value>` lines, `#` comments:
 # ground spec — key-free by policy (bundles carry the secrets, gitignored)
 nodes 1
 topology pg
-tools databasemcp webmcp simplemcp convertermcp ragmcp memorymcp
+tools databasemcp seekmcp simplemcp convertermcp ragmcp memorymcp
 bundle my-bundles/pre-pod-test        # relative to the repo root
 sha256 <hash-of-bundle-contents>      # written/refreshed by startgrounds; drift -> ensure recreates
 probes smoke-work                     # probe list (design §3.5)
