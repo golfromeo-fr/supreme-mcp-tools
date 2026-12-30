@@ -92,7 +92,7 @@ class TestHIGH7RateLimiterThreadSafety(unittest.TestCase):
     def test_rate_limiter_uses_threading_lock(self):
         from launcher.security.rate_limit import RateLimiter
         rl = RateLimiter(requests_per_minute=10)
-        self.assertIsInstance(rl._lock, threading.Lock)
+        self.assertIsInstance(rl._lock, type(threading.Lock()))
 
     def test_concurrent_is_allowed(self):
         from launcher.security.rate_limit import RateLimiter

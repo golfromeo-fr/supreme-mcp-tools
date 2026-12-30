@@ -454,7 +454,8 @@ async def textToGraph(
                 "paragraph": f'{nid}["{label}"]',
                 "xref": f'{nid}{{"{label}"}}',
             }
-            mermaid_lines.append(f"    {shape_map.get(ntype, f'{nid}["{label}"]')}")
+            default_shape = f'{nid}["{label}"]'
+            mermaid_lines.append(f"    {shape_map.get(ntype, default_shape)}")
 
         mermaid_lines.append("")
         edge_styles = {
