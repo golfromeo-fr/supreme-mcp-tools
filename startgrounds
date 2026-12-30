@@ -105,10 +105,15 @@ ground_stop_rm() { # <name> — stop + fully remove (piped confirms, non-interac
   "$STARTCLUSTER" "$name" stop >/dev/null 2>&1 || true
   echo "$name" | "$STARTCLUSTER" rm "$name" >/dev/null 2>&1 || true
   registered "$name" && die "could not remove ground '$name' from the registry"
-  # drop the project-tagged image so the next up REBUILDS from current code
+  # drop the project-tagged images so the next up REBUILDS from current code
   # (podman-compose tags its build localhost/<name>_node1:latest and would
-  # otherwise reuse a stale image forever — found live on the first recreate)
-  podman rmi -f "localhost/${name}_node1:latest" >/dev/null 2>&1 || true
+  # otherwise reuse a stale image forever — found live on the first recreate;
+  # multi-node grounds have node1..nodeN images, clean removes them all)
+  local img
+  for img in $(podman images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null \
+               | grep -E "^localhost/${name}_node[0-9]+:latest$"); do
+    podman rmi -f "$img" >/dev/null 2>&1 || true
+  done
 }
 
 ground_create() { # <name> — create from spec
