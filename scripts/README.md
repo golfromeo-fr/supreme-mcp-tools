@@ -29,7 +29,7 @@ them immediately; `scripts/*.sh` hold the real logic.
 
 Host launcher. Default command is byte-identical to the historical
 `startlauncher`: `launchmcp.py --health-check-logs disable simplemcp ragmcp
-webmcp memorymcp databasemcp convertermcp`.
+seekmcp memorymcp databasemcp convertermcp`.
 
 | Flag | Effect |
 |------|--------|
@@ -88,7 +88,7 @@ opencode MCP client bootstrap (root wrapper: `./setup_opencode_mcp.sh`).
 
 | Flag | Effect |
 |------|--------|
-| `--tools LIST` | MCP tools to expose (default `$OPENCODE_MCP_TOOLS` else webmcp simplemcp ragmcp memorymcp) |
+| `--tools LIST` | MCP tools to expose (default `$OPENCODE_MCP_TOOLS` else seekmcp simplemcp ragmcp memorymcp) |
 | `--config PATH` | opencode config path (default `~/.config/opencode/opencode.jsonc`) |
 | `--no-restart` | only (re)write the config; don't touch a running launcher |
 | `--no-keys` | keyless MCP entries (default attaches `X-API-Key` from `tools/<name>/config.json` when real) |

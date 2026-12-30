@@ -278,7 +278,7 @@ class PortManager:
         if name in ports:
             return ports[name]
         # F16 (review 2026-12-03): mgmt callers request "<tool>_mgmt" but
-        # ports.json pins bare tool names (webmcp: 8101, ...). Without this
+        # ports.json pins bare tool names (seekmcp: 8101, ...). Without this
         # fallback every mgmt pin was ignored and mgmt ports auto-allocated in
         # discovery order, drifting run to run. Honor the bare-name pin too —
         # MANAGEMENT lookups only, so an MCP lookup never borrows another

@@ -209,9 +209,9 @@ class TestBootSyncRegression:
 
         _mcp, cfg, _tc = mask_env
         cfg.write_text(json.dumps({
-            "tools": {"webmcp": ["brave_search_web", "fetch_url"]},
+            "tools": {"seekmcp": ["brave_search_web", "fetch_url"]},
             "disabled_tools": {
-                "webmcp": ["brave_search_web", "ghost_tool"],  # one valid, one stale
+                "seekmcp": ["brave_search_web", "ghost_tool"],  # one valid, one stale
             },
             "version": 1,
         }))
@@ -219,6 +219,6 @@ class TestBootSyncRegression:
         # E3 fix: masks are never pruned by cleanup (ghost or not) — the
         # masked tools/list makes enforced masks look "missing" by design
         assert results["removed_invalid"] == []
-        assert load_tools_config(cfg)["disabled_tools"]["webmcp"] == [
+        assert load_tools_config(cfg)["disabled_tools"]["seekmcp"] == [
             "brave_search_web", "ghost_tool",
         ]

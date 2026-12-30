@@ -1708,5 +1708,5 @@ def setup_fef_v3(registry=None):
 
 
 # The launcher's server_manager calls `setup_extensions` by name on the
-# fastmcp module (hasattr check); webmcp/ragmcp define it under that name.
+# fastmcp module (hasattr check); seekmcp/ragmcp define it under that name.
 setup_extensions = setup_fef_v3

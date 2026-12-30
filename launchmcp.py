@@ -154,10 +154,10 @@ def parse_arguments() -> argparse.Namespace:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python launchmcp.py webmcp oraclemcp
-  python launchmcp.py --config custom_config.json webmcp
+  python launchmcp.py seekmcp oraclemcp
+  python launchmcp.py --config custom_config.json seekmcp
   python launchmcp.py --list-tools
-  python launchmcp.py --verbose webmcp oraclemcp simplemcp
+  python launchmcp.py --verbose seekmcp oraclemcp simplemcp
         """
     )
     
@@ -787,13 +787,13 @@ async def main() -> int:
     tool_names = args.tools if args.tools else None
     if tool_names:
         # Map tool names (with possible underscores) to directory names
-        # e.g., "webmcp" -> "webmcp", "ragmcp" -> "ragmcp"
+        # e.g., "seekmcp" -> "seekmcp", "ragmcp" -> "ragmcp"
         search_dirs = []
         for tool_name in tool_names:
             # Try both with underscore and without
-            tool_dir_name = tool_name.replace("_", "")  # webmcp -> webmcp
+            tool_dir_name = tool_name.replace("_", "")  # seekmcp -> seekmcp
             for dir_path in all_tool_dirs:
-                dir_name = Path(dir_path).name  # e.g., "webmcp"
+                dir_name = Path(dir_path).name  # e.g., "seekmcp"
                 if dir_name.lower() == tool_dir_name.lower():
                     search_dirs.append(dir_path)
                     break

@@ -30,24 +30,24 @@ from tools.shared import state_docs  # noqa: E402
 def schema_env(monkeypatch):
     """Two fake tools with schemas; env values set only for one tool."""
     monkeypatch.setattr(env_manager, "_schema_tools",
-                        lambda: ["webmcp", "simplemcp"])
+                        lambda: ["seekmcp", "simplemcp"])
 
     schemas = {
-        "webmcp": {"BRAVE_API_KEY": {"secret": True},
-                   "WEBMCP_TIMEOUT": {"secret": False, "type": "integer"}},
+        "seekmcp": {"BRAVE_API_KEY": {"secret": True},
+                   "SEEKMCP_TIMEOUT": {"secret": False, "type": "integer"}},
         "simplemcp": {"SIMPLE_GREETING": {"secret": False}},
     }
     monkeypatch.setattr(env_manager, "load_env_schema",
                         lambda tool: schemas.get(tool, {}))
     monkeypatch.setenv("BRAVE_API_KEY", "brave-secret-raw")
-    monkeypatch.setenv("WEBMCP_TIMEOUT", "30")
+    monkeypatch.setenv("SEEKMCP_TIMEOUT", "30")
     # SIMPLE_GREETING deliberately unset
 
 
 def test_snapshot_raw_and_complete(schema_env):
     snap = env_manager.snapshot_env_auth()
     assert snap["env"]["BRAVE_API_KEY"] == "brave-secret-raw"  # raw secrets
-    assert snap["env"]["WEBMCP_TIMEOUT"] == "30"
+    assert snap["env"]["SEEKMCP_TIMEOUT"] == "30"
     assert "SIMPLE_GREETING" not in snap["env"]  # unset vars are not mirrored
     assert "node" in snap and "generated_at" in snap
 
@@ -57,13 +57,13 @@ def test_restore_is_additive_only(tmp_path, monkeypatch):
     snapshot_env_auth would not have mirrored them)."""
     env_file = tmp_path / ".env"
     env_file.write_text("BRAVE_API_KEY=do-not-touch-me\n# comment\n")
-    for var in ("BRAVE_API_KEY", "WEBMCP_TIMEOUT", "SIMPLE_GREETING"):
+    for var in ("BRAVE_API_KEY", "SEEKMCP_TIMEOUT", "SIMPLE_GREETING"):
         monkeypatch.delenv(var, raising=False)
     monkeypatch.setattr(env_manager, "find_env_file", lambda: env_file)
 
     snap = {"generated_at": "x", "node": "n", "auth": {},
             "env": {"BRAVE_API_KEY": "brave-secret-raw",
-                    "WEBMCP_TIMEOUT": "30",
+                    "SEEKMCP_TIMEOUT": "30",
                     "SIMPLE_GREETING": "hi"}}
 
     report = env_manager.restore_missing_env_vars(snap, apply=True)
@@ -72,10 +72,10 @@ def test_restore_is_additive_only(tmp_path, monkeypatch):
     # existing line untouched (additive contract)
     assert "BRAVE_API_KEY=do-not-touch-me" in content
     # missing vars appended
-    assert "WEBMCP_TIMEOUT=30" in content
+    assert "SEEKMCP_TIMEOUT=30" in content
     assert "SIMPLE_GREETING=hi" in content
     assert "BRAVE_API_KEY" not in report["added"]  # present in file → kept
-    assert set(report["added"]) == {"WEBMCP_TIMEOUT", "SIMPLE_GREETING"}
+    assert set(report["added"]) == {"SEEKMCP_TIMEOUT", "SIMPLE_GREETING"}
 
 
 def test_restore_dry_run_writes_nothing(tmp_path, monkeypatch):

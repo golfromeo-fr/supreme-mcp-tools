@@ -4,7 +4,7 @@
 
 This document describes the architecture that **actually ships today**. The previous version of this
 file (dated 2026-02-20) was a design proposal for a layout that was never built — it named
-`launcher/discovery.py`, `launcher/config.py`, `launcher/exceptions.py` and `tools/webmcp/webmcp.py`,
+`launcher/discovery.py`, `launcher/config.py`, `launcher/exceptions.py` and `tools/seekmcp/seekmcp.py`,
 none of which exist. It has been replaced, not amended.
 
 **Canonical guidance is [`AGENTS.md`](AGENTS.md)** — commands, conventions, pitfalls. This file is the
@@ -116,7 +116,7 @@ Ports are partitioned into ranges by *role*, so a new tool never collides with a
 | 8300–8399 | Metrics (8300 reserved; see caveat) |
 | 8400–8499 | UI — management UI 8400, pod UI 8401 |
 
-Fixed assignments: `databasemcp` 8000 (mgmt pinned 8110), `webmcp` 8001, `simplemcp` 8002,
+Fixed assignments: `databasemcp` 8000 (mgmt pinned 8110), `seekmcp` 8001, `simplemcp` 8002,
 `convertermcp` 8003, `ragmcp` 8004, `memorymcp` 8005.
 
 `port_manager.py` detects conflicts by **socket binding, not by reading config** — a free config slot

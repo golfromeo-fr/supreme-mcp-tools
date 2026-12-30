@@ -220,16 +220,16 @@ class TestLOW14MinSearchTimeNone(unittest.TestCase):
         source = (PROJECT_ROOT / "tools/ragmcp/ragmcp_fastmcp.py").read_text()
         self.assertIn('"min_search_time_ms": None', source)
 
-    def test_webmcp_initial_none(self):
-        source = (PROJECT_ROOT / "tools/webmcp/webmcp_fastmcp.py").read_text()
+    def test_seekmcp_initial_none(self):
+        source = (PROJECT_ROOT / "tools/seekmcp/seekmcp_fastmcp.py").read_text()
         self.assertIn('"min_search_time_ms": None', source)
 
     def test_none_check_in_ragmcp(self):
         source = (PROJECT_ROOT / "tools/ragmcp/ragmcp_fastmcp.py").read_text()
         self.assertIn('is None or', source)
 
-    def test_none_check_in_webmcp(self):
-        source = (PROJECT_ROOT / "tools/webmcp/webmcp_fastmcp.py").read_text()
+    def test_none_check_in_seekmcp(self):
+        source = (PROJECT_ROOT / "tools/seekmcp/seekmcp_fastmcp.py").read_text()
         self.assertIn('is None or', source)
 
 

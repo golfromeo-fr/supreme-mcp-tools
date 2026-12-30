@@ -367,7 +367,7 @@ def try_login_user(username: str, password: str) -> dict:
         try:
             created = users_store.create_user(
                 admin_name, password, role="admin",
-                servers=["simplemcp", "ragmcp", "webmcp", "memorymcp",
+                servers=["simplemcp", "ragmcp", "seekmcp", "memorymcp",
                             "databasemcp", "convertermcp"],
             )
             logger.warning(

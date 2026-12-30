@@ -120,7 +120,7 @@
     ]
   },
   "tools": {
-    "webmcp": {
+    "seekmcp": {
       "enabled": true,
       "metrics": {
         "track_requests": true,

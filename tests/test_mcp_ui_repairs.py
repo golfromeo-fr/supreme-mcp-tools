@@ -106,7 +106,7 @@ def test_save_tools_config_atomic(monkeypatch, tmp_path):
     import launcher.tools_config as ltc
     monkeypatch.setattr(ltc, "_DEFAULT_CONFIG_FILE",
                         tmp_path / "tools_config.json")
-    config = {"disabled_tools": {"webmcp": ["brave_search_web"]}, "tools": {}, "version": 1}
+    config = {"disabled_tools": {"seekmcp": ["brave_search_web"]}, "tools": {}, "version": 1}
     tool_settings._save_tools_config(config)
 
     assert json.loads((tmp_path / "tools_config.json").read_text()) == config

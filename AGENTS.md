@@ -8,7 +8,7 @@
 python3 requirements_manager.py install   # all manifests, one CPU-safe pip call (startlauncher auto-syncs on manifest change)
 
 # Primary entry point (new style)
-python -m launcher --tools webmcp,simplemcp   # start specific tools
+python -m launcher --tools seekmcp,simplemcp   # start specific tools
 python -m launcher --management-port 8200    # start with mgmt API
 python -m launcher --no-management           # skip central mgmt server
 python -m launcher --debug                   # DEBUG logging
@@ -18,7 +18,7 @@ python -m launcher --debug                   # DEBUG logging
 # `python -m launcher` CLI doesn't expose. Use it when you need a dry-run
 # or a tool listing.
 python launchmcp.py --list-tools             # show discovered tools
-python launchmcp.py --dry-run webmcp         # preview without starting
+python launchmcp.py --dry-run seekmcp         # preview without starting
 
 # UI
 python -m mcp_ui                             # NiceGUI management UI (port 8400)

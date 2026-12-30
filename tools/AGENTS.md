@@ -45,7 +45,7 @@ They are **never** scanned by the tool discovery system. Importing from them wor
 
 ### Naming convention for `_fastmcp.py` files
 
-The canonical tool server filename is `<name>_fastmcp.py`. The discovery system strips the `_fastmcp` suffix to derive the tool name (e.g. `webmcp_fastmcp.py` → tool name `webmcp`).
+The canonical tool server filename is `<name>_fastmcp.py`. The discovery system strips the `_fastmcp` suffix to derive the tool name (e.g. `seekmcp_fastmcp.py` → tool name `seekmcp`).
 
 When both `_fastmcp.py` and a non-suffixed `.py` exist, the `_fastmcp` variant wins.
 

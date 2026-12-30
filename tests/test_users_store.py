@@ -179,7 +179,7 @@ class TestTokensMapForTool:
         _path, us = store_path
         us.create_user("root", "password-1", role="admin")
         us.create_user("alice", "password-1", servers=["simplemcp"])
-        us.create_user("bob", "password-1", servers=["webmcp"])
+        us.create_user("bob", "password-1", servers=["seekmcp"])
         us.create_user("carol", "password-1", servers=["simplemcp"])
         us.set_enabled("carol", False)
         tokens = us.tokens_map_for_tool("simplemcp", "SYSTEM-KEY")
@@ -200,7 +200,7 @@ class TestTokensMapForTool:
         alice_key = us.get_user_record("alice")["mcp_key"]
         tokens = us.tokens_map_for_tool("databasemcp", "SYSTEM-KEY")
         assert tokens[alice_key]["masked"] == ["execute_sql"]
-        tokens_other = us.tokens_map_for_tool("webmcp", "SYSTEM-KEY")
+        tokens_other = us.tokens_map_for_tool("seekmcp", "SYSTEM-KEY")
         assert alice_key not in tokens_other  # server not granted
 
     def test_revoked_system_key_disappears(self, store_path):
@@ -447,13 +447,13 @@ def test_concurrent_mask_toggles_keep_both(tmp_path, monkeypatch):
     monkeypatch.setattr(tc, "_DEFAULT_CONFIG_FILE", cfg)
 
     tc.disable_tool("get_secret", "simplemcp")
-    tc.disable_tool("brave_search_web", "webmcp")
+    tc.disable_tool("brave_search_web", "seekmcp")
 
     t1 = threading.Thread(target=lambda: tc.enable_tool("get_secret", "simplemcp"))
-    t2 = threading.Thread(target=lambda: tc.disable_tool("fetch_url", "webmcp"))
+    t2 = threading.Thread(target=lambda: tc.disable_tool("fetch_url", "seekmcp"))
     t1.start(); t2.start(); t1.join(); t2.join()
 
     # all three mutations visible: get_secret re-enabled, brave masked, fetch_url masked
     assert "get_secret" not in tc.get_disabled_tools("simplemcp")
-    disabled_webmcp = tc.get_disabled_tools("webmcp")
-    assert "brave_search_web" in disabled_webmcp and "fetch_url" in disabled_webmcp
+    disabled_seekmcp = tc.get_disabled_tools("seekmcp")
+    assert "brave_search_web" in disabled_seekmcp and "fetch_url" in disabled_seekmcp

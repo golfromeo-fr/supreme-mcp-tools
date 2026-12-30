@@ -1082,7 +1082,7 @@ def track_duration(
     Context manager for tracking operation duration.
     
     Usage:
-        with track_duration(collector, "webmcp", "search") as status:
+        with track_duration(collector, "seekmcp", "search") as status:
             # do work
             status["status"] = "success"
     

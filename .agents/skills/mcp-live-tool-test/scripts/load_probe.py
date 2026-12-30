@@ -11,7 +11,7 @@ percentiles, with a 1-agent serial baseline for the scaling factor.
 - memorymcp : listMemories paging on the live store (READ-ONLY by design;
   queryMemory would inflate usage_count on every hit — not used)
 
-webmcp/ragmcp deliberately excluded: external quotas / heavy local
+seekmcp/ragmcp deliberately excluded: external quotas / heavy local
 embeddings (user decision 2026-09-08).
 
 Usage:
@@ -216,6 +216,6 @@ if __name__ == "__main__":
     bad = [t for t in tools if t not in allowed]
     if bad:
         print(f"refusing: {bad} — the probe covers {sorted(allowed)} only "
-              "(webmcp=quotas, ragmcp=heavy)")
+              "(seekmcp=quotas, ragmcp=heavy)")
         sys.exit(2)
     sys.exit(asyncio.run(main(tools, args.agents, args.calls)))

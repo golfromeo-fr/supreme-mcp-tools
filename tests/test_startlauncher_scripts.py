@@ -84,15 +84,15 @@ def _stub_python3(stub_dir: Path, log_file: Path, sync_rc: int = 0) -> None:
 
 
 def test_modern_tools_translated_to_flag():
-    """R6: -t webmcp memorymcp under --engine modern becomes --tools a,b."""
-    line = _captured_exec(["--engine", "modern", "-t", "webmcp memorymcp"])
-    assert line.split() == ["python3", "-m", "launcher", "--tools", "webmcp,memorymcp"]
+    """R6: -t seekmcp memorymcp under --engine modern becomes --tools a,b."""
+    line = _captured_exec(["--engine", "modern", "-t", "seekmcp memorymcp"])
+    assert line.split() == ["python3", "-m", "launcher", "--tools", "seekmcp,memorymcp"]
 
 
 def test_modern_comma_form_normalized():
     """R6: the comma form is accepted and travels as a single --tools value."""
-    line = _captured_exec(["--engine", "modern", "--tools=webmcp,memorymcp"])
-    assert "--tools webmcp,memorymcp" in line
+    line = _captured_exec(["--engine", "modern", "--tools=seekmcp,memorymcp"])
+    assert "--tools seekmcp,memorymcp" in line
 
 
 def test_modern_all_forwards_no_tools_filter():
@@ -104,7 +104,7 @@ def test_modern_all_forwards_no_tools_filter():
 def test_modern_default_tools_reach_the_engine():
     """The default 6-tool list used to kill the modern engine on argv."""
     line = _captured_exec(["--engine", "modern"])
-    assert line.endswith("--tools simplemcp,ragmcp,webmcp,memorymcp,databasemcp,convertermcp")
+    assert line.endswith("--tools simplemcp,ragmcp,seekmcp,memorymcp,databasemcp,convertermcp")
 
 
 def test_legacy_keeps_positional_forwarding():
@@ -112,12 +112,12 @@ def test_legacy_keeps_positional_forwarding():
     script's flags are PREPENDED: argparse can't parse positionals that follow
     optionals, so a forwarded bare word before --health-check-logs used to die
     with "unrecognized arguments"."""
-    line = _captured_exec(["-t", "webmcp", "memorymcp"])
+    line = _captured_exec(["-t", "seekmcp", "memorymcp"])
     parts = line.split()
     assert parts[0] == str(PROJECT_ROOT / "launchmcp.py")
     # flags come before the positionals, both tools survive
     assert "--health-check-logs" in parts and parts.index("--health-check-logs") < 3
-    assert parts[-2:] == ["memorymcp", "webmcp"]
+    assert parts[-2:] == ["memorymcp", "seekmcp"]
 
 
 # --- dependency sync hook (requirements_manager.py sync) --------------------
@@ -128,7 +128,7 @@ def test_sync_hook_runs_before_exec_when_enabled(tmp_path):
     log = tmp_path / "sync.log"
     _stub_python3(tmp_path, log)
     res = _run_script(
-        ["-t", "webmcp"],
+        ["-t", "seekmcp"],
         extra_env={"STARTLAUNCHER_SKIP_DEPS": "0"},
         stub_dir=tmp_path,
     )
@@ -141,7 +141,7 @@ def test_skip_deps_flag_bypasses_sync(tmp_path):
     log = tmp_path / "sync.log"
     _stub_python3(tmp_path, log)
     res = _run_script(
-        ["--skip-deps", "-t", "webmcp"],
+        ["--skip-deps", "-t", "seekmcp"],
         extra_env={"STARTLAUNCHER_SKIP_DEPS": "0"},
         stub_dir=tmp_path,
     )
@@ -154,7 +154,7 @@ def test_skip_deps_env_bypasses_sync(tmp_path):
     log = tmp_path / "sync.log"
     _stub_python3(tmp_path, log)
     res = _run_script(
-        ["-t", "webmcp"],
+        ["-t", "seekmcp"],
         extra_env={"STARTLAUNCHER_SKIP_DEPS": "1"},
         stub_dir=tmp_path,
     )
@@ -167,7 +167,7 @@ def test_sync_failure_warns_and_launches_anyway(tmp_path):
     log = tmp_path / "sync.log"
     _stub_python3(tmp_path, log, sync_rc=1)
     res = _run_script(
-        ["-t", "webmcp"],
+        ["-t", "seekmcp"],
         extra_env={"STARTLAUNCHER_SKIP_DEPS": "0"},
         stub_dir=tmp_path,
     )
@@ -183,7 +183,7 @@ def test_preview_flags_skip_sync(tmp_path, flag):
     log = tmp_path / "sync.log"
     _stub_python3(tmp_path, log)
     res = _run_script(
-        [flag, "webmcp"],
+        [flag, "seekmcp"],
         extra_env={"STARTLAUNCHER_SKIP_DEPS": "0"},
         stub_dir=tmp_path,
     )
@@ -257,7 +257,7 @@ def test_startlauncher_creates_venv_when_python_too_old(tmp_path):
     stub_dir = tmp_path / "bin"
     stub_dir.mkdir()
     _stub_python_scripts(stub_dir)
-    res = _run_temp_launcher(proj, ["--skip-deps", "-t", "webmcp"], stub_dir)
+    res = _run_temp_launcher(proj, ["--skip-deps", "-t", "seekmcp"], stub_dir)
     assert res.returncode == 0, res.stderr
     assert "Python 3.12+ required" in res.stderr
     assert "creating" in res.stderr and "python3.16" in res.stderr
@@ -271,7 +271,7 @@ def test_startlauncher_errors_when_python_too_old_and_no_candidate(tmp_path):
     stub_dir = tmp_path / "bin"
     stub_dir.mkdir()
     _stub_python_scripts(stub_dir, with_candidate=False)
-    res = _run_temp_launcher(proj, ["--skip-deps", "-t", "webmcp"], stub_dir)
+    res = _run_temp_launcher(proj, ["--skip-deps", "-t", "seekmcp"], stub_dir)
     assert res.returncode == 1
     assert "Python 99.99+ required" in res.stderr
     assert "no newer python3 found" in res.stderr

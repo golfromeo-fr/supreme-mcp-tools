@@ -6,7 +6,7 @@
 
 **Status**: Tested as single user server (not yet tested as multi-user)
 
-**Available Tools**: `databasemcp` `webmcp` `simplemcp` `convertermcp` `ragmcp` `memorymcp`
+**Available Tools**: `databasemcp` `seekmcp` `simplemcp` `convertermcp` `ragmcp` `memorymcp`
 
 A unified launcher system for running multiple MCP (Model Context Protocol) tools in a single Python process.
 This reduces memory usage by approximately 50% compared to running each tool as a separate process.
@@ -22,7 +22,7 @@ that the primary CLI doesn't expose).
 | Tool | Port | Description |
 |------|------|-------------|
 | `databasemcp` | 8000 | Multi-database registry (Oracle / Postgres / libSQL): query, execute, schema, transactions, connection presets |
-| `webmcp` | 8001 | Web search (Brave Search, Google API), URL fetch, HTTP POST |
+| `seekmcp` | 8001 | Web search (Brave Search, Google API), URL fetch, HTTP POST |
 | `simplemcp` | 8002 | Simple test tools (double, square, greet, get_secret) |
 | `convertermcp` | 8003 | Document conversion (DOCX to text, local path or URL) |
 | `ragmcp` | 8004 | RAG-like codebase indexing using local or API embeddings |
@@ -118,7 +118,7 @@ of the same pip invocation. Both `install` and `sync` also run
 ### Launch with the Primary Entry Point
 
 ```bash
-python -m launcher --tools webmcp,simplemcp    # start specific tools (comma-separated)
+python -m launcher --tools seekmcp,simplemcp    # start specific tools (comma-separated)
 python -m launcher                             # start all discovered tools
 python -m launcher --management-port 8200     # management API (started by default)
 python -m launcher --no-management            # skip the central management server
@@ -138,7 +138,7 @@ python launchmcp.py --list-tools
 ### Launch Specific Tools
 
 ```bash
-python launchmcp.py webmcp databasemcp convertermcp ragmcp
+python launchmcp.py seekmcp databasemcp convertermcp ragmcp
 ```
 
 ### Launch All Discovered Tools
@@ -150,19 +150,19 @@ python launchmcp.py
 ### Use Custom Configuration
 
 ```bash
-python launchmcp.py --config custom_config.json webmcp databasemcp
+python launchmcp.py --config custom_config.json seekmcp databasemcp
 ```
 
 ### Verbose Mode
 
 ```bash
-python launchmcp.py --verbose webmcp databasemcp
+python launchmcp.py --verbose seekmcp databasemcp
 ```
 
 ### Dry Run (Preview Without Starting)
 
 ```bash
-python launchmcp.py --dry-run webmcp databasemcp
+python launchmcp.py --dry-run seekmcp databasemcp
 ```
 
 ## Ports and Management
@@ -177,7 +177,7 @@ Port ranges and tool assignments live in `config/ports.json`:
 | 8300-8399 | Metrics (metrics_server: 8300) |
 | 8400-8499 | UI (management_ui: 8400) |
 
-Tool ports: databasemcp 8000, webmcp 8001, simplemcp 8002, convertermcp 8003, ragmcp 8004, memorymcp 8005.
+Tool ports: databasemcp 8000, seekmcp 8001, simplemcp 8002, convertermcp 8003, ragmcp 8004, memorymcp 8005.
 
 The launcher starts the central management API (port 8200) by default — disable with `--no-management`.
 The NiceGUI management UI is a separate process: `python -m mcp_ui` (port 8400; `startui` helper).
@@ -289,7 +289,7 @@ Example:
 ```bash
 export LAUNCHER_PORT_MODE=auto
 export LAUNCHER_BASE_PORT=9000
-python launchmcp.py webmcp databasemcp
+python launchmcp.py seekmcp databasemcp
 ```
 
 ## CLI Arguments
@@ -368,7 +368,7 @@ the `MCP_TRANSPORT` env var, or the `"transport"` key in `tools/<name>/config.js
 
 The launcher currently ships the following six MCP tools:
 
-### webmcp (Port 8001)
+### seekmcp (Port 8001)
 A web search and URL fetch MCP server that provides:
 - **brave_search_web**: Enhanced web search using Brave Search with language support and metadata
 - **brave_search_api**: Enhanced web search using Brave Search API with structured results
@@ -376,7 +376,7 @@ A web search and URL fetch MCP server that provides:
 - **fetch_url**: Enhanced web reader that fetches and processes web content with pagination, caching, and content filtering
 - **post_url**: HTTP POST request tool for sending data to URLs with JSON payload support
 
-**Documentation**: [`tools/webmcp/README.md`](tools/webmcp/README.md)
+**Documentation**: [`tools/seekmcp/README.md`](tools/seekmcp/README.md)
 
 ### databasemcp (Port 8000)
 A multi-database connection-registry MCP server (Oracle, Postgres, libSQL/SQLite) that provides:
@@ -434,7 +434,7 @@ A persistent memory MCP server that provides:
 ### Example 1: Launch All Tools
 
 ```bash
-python launchmcp.py databasemcp webmcp simplemcp convertermcp ragmcp memorymcp
+python launchmcp.py databasemcp seekmcp simplemcp convertermcp ragmcp memorymcp
 ```
 
 Or with the primary entry point, just run `python -m launcher` (no args = all discovered tools).
@@ -445,7 +445,7 @@ Output:
 MCP Launcher Running
 ============================================================
   databasemcp: http://0.0.0.0:8000
-  webmcp: http://0.0.0.0:8001
+  seekmcp: http://0.0.0.0:8001
   simplemcp: http://0.0.0.0:8002
   convertermcp: http://0.0.0.0:8003
   ragmcp: http://0.0.0.0:8004
@@ -457,7 +457,7 @@ Press Ctrl+C to stop all servers
 ### Example 2: Launch Specific Tools
 
 ```bash
-python launchmcp.py webmcp databasemcp
+python launchmcp.py seekmcp databasemcp
 ```
 
 Output:
@@ -465,7 +465,7 @@ Output:
 ============================================================
 MCP Launcher Running
 ============================================================
-  webmcp: http://0.0.0.0:8001
+  seekmcp: http://0.0.0.0:8001
   databasemcp: http://0.0.0.0:8000
 ============================================================
 Press Ctrl+C to stop all servers
@@ -486,7 +486,7 @@ Configure `config.json` with:
 
 Then run:
 ```bash
-python launchmcp.py webmcp databasemcp convertermcp ragmcp
+python launchmcp.py seekmcp databasemcp convertermcp ragmcp
 ```
 
 The launcher will automatically allocate ports 8000, 8001, 8003, 8004.
@@ -496,7 +496,7 @@ By default (no custom config), tool ports come from the fixed assignments in `co
 ### Example 4: Custom Host and Log Level
 
 ```bash
-python launchmcp.py --host 127.0.0.1 --log-level debug webmcp
+python launchmcp.py --host 127.0.0.1 --log-level debug seekmcp
 ```
 
 ## Multi-User Mode (E3)

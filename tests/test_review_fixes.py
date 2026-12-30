@@ -4,7 +4,7 @@ Regression tests for code review fixes.
 Tests verify specific bugs identified by graphify analysis:
 1. Port leak on partial startup failure (launchmcp.py)
 2. Exception chaining preserved in fef_integration.py
-3. No duplicate exception handlers in webmcp streamable
+3. No duplicate exception handlers in seekmcp streamable
 4. get_registry_for_tool helper exists and works
 """
 import ast
@@ -68,19 +68,19 @@ class TestPortLeakFix:
         )
 
 
-class TestWebmcpTransportSwitching:
+class TestSeekmcpTransportSwitching:
     """Test that _fastmcp.py builds its app via get_transport_app."""
 
     def test_fastmcp_app_export_exists(self):
-        """webmcp_fastmcp.py must export app built via get_transport_app."""
-        content = Path("tools/webmcp/webmcp_fastmcp.py").read_text()
+        """seekmcp_fastmcp.py must export app built via get_transport_app."""
+        content = Path("tools/seekmcp/seekmcp_fastmcp.py").read_text()
         assert "get_transport_app" in content
 
 
 class TestTransportSwitchingAllTools:
     """Non-regression: every _fastmcp.py must build its app via get_transport_app."""
 
-    TOOLS = ["simplemcp", "webmcp", "databasemcp", "convertermcp", "ragmcp", "memorymcp"]
+    TOOLS = ["simplemcp", "seekmcp", "databasemcp", "convertermcp", "ragmcp", "memorymcp"]
 
     @pytest.mark.parametrize("tool", TOOLS)
     def test_fastmcp_app_via_factory(self, tool):

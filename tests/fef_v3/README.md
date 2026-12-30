@@ -5,7 +5,7 @@ Comprehensive test suite for the Flexible Extensibility Framework V3 integration
 ## Overview
 
 This test suite validates the FEF V3 implementation for all MCP tools:
-- **webmcp** - Web search and URL fetch capabilities (mgmt port 8101)
+- **seekmcp** - Web search and URL fetch capabilities (mgmt port 8101)
 - **simplemcp** - Simple demonstration tools (mgmt port 8102)
 - **ragmcp** - Retrieval-Augmented Generation (mgmt port 8104)
 - **convertermcp** - Document conversion tools (mgmt port 8103)
@@ -25,10 +25,10 @@ Ensure your MCP tools are running with FEF V3 enabled:
 
 ```bash
 # Using launchmcp.py
-./launchmcp.py simplemcp ragmcp webmcp
+./launchmcp.py simplemcp ragmcp seekmcp
 
 # Or start individual tools
-python tools/webmcp/webmcp_fastmcp.py &
+python tools/seekmcp/seekmcp_fastmcp.py &
 python tools/simplemcp/simplemcp_fastmcp.py &
 python tools/ragmcp/ragmcp_fastmcp.py &
 ```
@@ -38,7 +38,7 @@ python tools/ragmcp/ragmcp_fastmcp.py &
 Check that management servers are accessible:
 
 ```bash
-curl http://localhost:8101/extensions  # webmcp
+curl http://localhost:8101/extensions  # seekmcp
 curl http://localhost:8102/extensions  # simplemcp
 curl http://localhost:8104/extensions  # ragmcp
 ```
@@ -54,14 +54,14 @@ python tests/fef_v3/test_runner.py
 ### Run Specific Tools
 
 ```bash
-# Test only webmcp
-python tests/fef_v3/test_runner.py --tools webmcp
+# Test only seekmcp
+python tests/fef_v3/test_runner.py --tools seekmcp
 
 # Test multiple tools (comma-separated)
-python tests/fef_v3/test_runner.py --tools webmcp,simplemcp,ragmcp
+python tests/fef_v3/test_runner.py --tools seekmcp,simplemcp,ragmcp
 
 # Or use the quick start script
-./tests/fef_v3/run_tests.sh --tools webmcp,simplemcp,ragmcp
+./tests/fef_v3/run_tests.sh --tools seekmcp,simplemcp,ragmcp
 ```
 
 ### Verbose Output
@@ -87,7 +87,7 @@ The test suite runs tests in 5 phases for each tool:
    - `reset_counters` - Reset all metrics counters
 
 3. **Tool-Specific Extensions** - Tests custom extensions for each tool:
-   - **webmcp**: `search_stats`, `fetch_stats`, `search_config`, `search_history`, `fetch_cache_hits`
+   - **seekmcp**: `search_stats`, `fetch_stats`, `search_config`, `search_history`, `fetch_cache_hits`
    - **simplemcp**: `tool_usage`, `api_response_times`, `timeout_config`
    - **ragmcp**: `vector_db_stats`, `embedding_stats`, `collection_stats`, `collection_config`
    - **convertermcp**: `conversion_stats`, `format_usage`, `output_config`
@@ -120,7 +120,7 @@ Edit [`test_config.json`](test_config.json) to customize tests:
 ```json
 {
   "tools": {
-    "webmcp": {
+    "seekmcp": {
       "enabled": true,
       "mgmt_port": 9001,
       "extensions": {
@@ -190,10 +190,10 @@ curl http://localhost:9001/extensions | jq '.extensions[].name'
 FEF V3 Automated Test Suite
 ============================================================
 
-Testing tools: webmcp, simplemcp, ragmcp
+Testing tools: seekmcp, simplemcp, ragmcp
 
 ============================================================
-Testing webmcp
+Testing seekmcp
 Management Server: http://localhost:9001
 ============================================================
 
@@ -222,7 +222,7 @@ Management Server: http://localhost:9001
 Test Summary
 ============================================================
 
-webmcp:
+seekmcp:
   Total: 15 tests
   Passed: 15
   Failed: 0
@@ -312,7 +312,7 @@ jobs:
       
       - name: Start MCP tools
         run: |
-          ./launchmcp.py simplemcp ragmcp webmcp &
+          ./launchmcp.py simplemcp ragmcp seekmcp &
           sleep 10
       
       - name: Run tests
@@ -356,7 +356,7 @@ Test multiple tools in sequence:
 from tests.fef_v3.test_runner import FEFTestRunner
 
 # Create runner with specific tools
-runner = FEFTestRunner(tools=["webmcp", "simplemcp", "ragmcp"])
+runner = FEFTestRunner(tools=["seekmcp", "simplemcp", "ragmcp"])
 runner.run_all_tests()
 runner.print_summary()
 

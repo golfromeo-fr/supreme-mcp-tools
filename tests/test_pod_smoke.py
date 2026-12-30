@@ -16,7 +16,7 @@ Probe facts below were verified live on the first g1-pg boot (2026-10-05):
 - the memory roundtrip needs the ephemeral data plane (file: turso inside
   the container) — with no vector backend the tools degrade to silent no-ops
   (NullVectorStore), which is why the plane is provisioned by the override
-- masks from the bundle (webmcp: brave_search_web, simplemcp: get_secret)
+- masks from the bundle (seekmcp: brave_search_web, simplemcp: get_secret)
 """
 
 import json
@@ -39,19 +39,19 @@ pytestmark = pytest.mark.skipif(
 # anchor function name per server is the stable minimum
 CANONICAL = {
     "simplemcp": "double",
-    "webmcp": "fetch_url",
+    "seekmcp": "fetch_url",
     "convertermcp": "convert_docx_to_text",
     "databasemcp": "list_presets",
     "ragmcp": "list_collections",
     "memorymcp": "listMemoryTypes",
 }
-FLOOR = {"simplemcp": 3, "webmcp": 3, "convertermcp": 1,
+FLOOR = {"simplemcp": 3, "seekmcp": 3, "convertermcp": 1,
          "databasemcp": 10, "ragmcp": 5, "memorymcp": 20}
 # per-server floors: convertermcp genuinely ships ONE function; databasemcp
 # (18) / memorymcp (26) / ragmcp (12) have large stable surfaces — observed
 # live on g1-pg 2026-10-05
 
-# one SAFE call per server (no external writes; webmcp/convertermcp calls
+# one SAFE call per server (no external writes; seekmcp/convertermcp calls
 # need network/doc fixtures — covered by tools/list, documented here)
 SAFE_CALLS = {
     "simplemcp": ("double", {"value": 21}, "42"),
@@ -258,7 +258,7 @@ def test_probe_07_identity_import_in_db(pod_ground):
 # ── probe 8: function masks from the bundle are enforced ─────────────────
 
 def test_probe_08_masks_enforced(pod_ground):
-    masks = {"webmcp": "brave_search_web", "simplemcp": "get_secret"}
+    masks = {"seekmcp": "brave_search_web", "simplemcp": "get_secret"}
     for tool, masked in masks.items():
         key = _tool_key(tool)
         st, d = _rpc(tool, key, "tools/list", {},
@@ -426,7 +426,7 @@ def test_probe_14_mask_push_propagation(pod_ground):
     if not mgmt:
         pytest.skip("ground env has no MCP_MANAGEMENT_API_KEY")
     base = f"http://127.0.0.1:{pod_ground.central}"
-    tool = "webmcp"
+    tool = "seekmcp"
     anchor_masked = "brave_search_web"   # the bundle's standing mask
     probe_fn = "fetch_url"               # temporarily masked, then restored
 

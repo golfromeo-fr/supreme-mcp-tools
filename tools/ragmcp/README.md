@@ -485,5 +485,5 @@ For issues and questions:
 ## Related Tools
 
 - **databasemcp**: Oracle database tools and SQL execution
-- **webmcp**: Web search and URL fetching
+- **seekmcp**: Web search and URL fetching
 - **convertermcp**: Document conversion tools

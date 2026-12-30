@@ -16,7 +16,7 @@
     "mcp": {
       "_comment": "MCP tool endpoints",
       "databasemcp": 8000,
-      "webmcp": 8001,
+      "seekmcp": 8001,
       "simplemcp": 8002,
       "convertermcp": 8003,
       "ragmcp": 8004
@@ -24,7 +24,7 @@
     "mgmt": {
       "_comment": "Management ports per tool",
       "databasemcp": 8100,
-      "webmcp": 8101,
+      "seekmcp": 8101,
       "simplemcp": 8102,
       "convertermcp": 8103,
       "ragmcp": 8104

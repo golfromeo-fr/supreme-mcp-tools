@@ -21,7 +21,7 @@ set -euo pipefail
 # --- knobs --------------------------------------------------------------------
 eval "$(smc_env_export OPENCODE_MCP_TOOLS)"
 
-TOOLS="${OPENCODE_MCP_TOOLS:-webmcp simplemcp ragmcp memorymcp}"
+TOOLS="${OPENCODE_MCP_TOOLS:-seekmcp simplemcp ragmcp memorymcp}"
 CONFIG="${HOME}/.config/opencode/opencode.jsonc"
 RESTART=1
 DRY_RUN=0
@@ -35,7 +35,7 @@ setup_opencode.sh — opencode MCP client config bootstrap
 usage: scripts/setup_opencode.sh [options]
 
   --tools LIST     MCP tool names, space/comma separated
-                   (default: $OPENCODE_MCP_TOOLS, else webmcp simplemcp ragmcp memorymcp)
+                   (default: $OPENCODE_MCP_TOOLS, else seekmcp simplemcp ragmcp memorymcp)
   --config PATH    opencode config path (default ~/.config/opencode/opencode.jsonc)
   --no-restart     only (re)write the config; don't touch the running launcher
   --restart        restart the launcher first (this is the default, kept for clarity)

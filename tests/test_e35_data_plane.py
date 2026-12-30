@@ -104,7 +104,7 @@ async def main() -> int:
 
     rec = admin.create("e35admin", "e35-admin-pass-9", role="admin",
                        servers=["simplemcp", "memorymcp", "ragmcp",
-                                "databasemcp", "webmcp"])
+                                "databasemcp", "seekmcp"])
     admin_key = rec["mcp_key"]
     alice = admin.create("e35alice", "e35-alice-pass-9", role="user",
                          servers=["memorymcp", "ragmcp", "databasemcp", "simplemcp"],

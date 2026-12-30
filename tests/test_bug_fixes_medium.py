@@ -374,14 +374,14 @@ class TestMED21SimpleCacheMaxSize(unittest.TestCase):
     """MED-21: SimpleCache has no size limit."""
 
     def test_max_size_enforced(self):
-        sys.path.insert(0, str(PROJECT_ROOT / "tools/webmcp"))
-        from webmcp_fastmcp import SimpleCache
+        sys.path.insert(0, str(PROJECT_ROOT / "tools/seekmcp"))
+        from seekmcp_fastmcp import SimpleCache
         cache = SimpleCache(default_ttl=60)
         self.assertEqual(cache.MAX_SIZE, 1000)
 
     def test_eviction_when_full(self):
-        sys.path.insert(0, str(PROJECT_ROOT / "tools/webmcp"))
-        from webmcp_fastmcp import SimpleCache
+        sys.path.insert(0, str(PROJECT_ROOT / "tools/seekmcp"))
+        from seekmcp_fastmcp import SimpleCache
         cache = SimpleCache(default_ttl=60)
         cache.MAX_SIZE = 5
         for i in range(10):

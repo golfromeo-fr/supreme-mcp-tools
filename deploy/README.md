@@ -181,8 +181,8 @@ health waiting, and MinIO bucket bootstrap.)
 Tool endpoints on the host (stateless URLs float across nodes):
 `localhost:18002` / `18003` (node 1) and `19002` / `19003` (node 2) for
 simplemcp / convertermcp. The prototype launches `simplemcp convertermcp
-webmcp` per node — light tools with no external data-plane dependencies.
-NOTE: only simplemcp/convertermcp are published; `webmcp` runs inside the
+seekmcp` per node — light tools with no external data-plane dependencies.
+NOTE: only simplemcp/convertermcp are published; `seekmcp` runs inside the
 node but has no host port — add an `18004:8004` / `19004:8004` mapping to
 expose it.
 `memorymcp`/`ragmcp`/`databasemcp` need their backends reachable (add
@@ -229,7 +229,7 @@ node answers any request, because both verify against the same shared store.
 - **Data planes for the heavy tools**: add `qdrant` (image
   `qdrant/qdrant`) and a network Turso (libsql-server) or point the mounted
   `.env` at your existing instances; then set
-  `TOOLS_LIST: "simplemcp convertermcp webmcp memorymcp ragmcp databasemcp"`.
+  `TOOLS_LIST: "simplemcp convertermcp seekmcp memorymcp ragmcp databasemcp"`.
 - **LB**: any reverse proxy with health checks on the node centrals
   (`/health`); sticky sessions only if a client insists on stateful `/mcp`.
 - **Management UI**: `--profile ui` adds a UI service talking to node 1.

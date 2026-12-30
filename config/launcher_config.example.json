@@ -3,7 +3,7 @@
   "_comment2": "NOTE: Port configuration is now in config/ports.json - DO NOT put port config here",
 
   "toolDirectories": [
-    "/path/to/tools/webmcp",
+    "/path/to/tools/seekmcp",
     "/path/to/tools/databasemcp",
     "/path/to/tools/simplemcp",
     "/path/to/tools/convertermcp",

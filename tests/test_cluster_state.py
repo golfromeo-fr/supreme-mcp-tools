@@ -52,14 +52,14 @@ def test_adopt_env_overrides(db_backend, monkeypatch):
 
 
 def test_adopt_auth_overrides(db_backend, tmp_path):
-    tool_dir = tmp_path / "tools" / "webmcp"
+    tool_dir = tmp_path / "tools" / "seekmcp"
     tool_dir.mkdir(parents=True)
     cfg = tool_dir / "config.json"
     cfg.write_text(json.dumps({"auth": {"api_key": "old-key"}}))
 
-    cluster.mirror_auth("webmcp", "new-key")
+    cluster.mirror_auth("seekmcp", "new-key")
     applied = cluster.adopt_auth_overrides(tools_dir=tmp_path / "tools")
-    assert applied == ["webmcp"]
+    assert applied == ["seekmcp"]
     assert json.loads(cfg.read_text())["auth"]["api_key"] == "new-key"
     # no-op when already converged
     assert cluster.adopt_auth_overrides(tools_dir=tmp_path / "tools") == []

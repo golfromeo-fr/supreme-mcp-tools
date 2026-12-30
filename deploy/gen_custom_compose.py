@@ -14,7 +14,7 @@ import sys
 import yaml
 
 # tool -> container port (canonical assignments, config/ports.json)
-PORT_CONTAINER = {"databasemcp": 8000, "webmcp": 8001, "simplemcp": 8002,
+PORT_CONTAINER = {"databasemcp": 8000, "seekmcp": 8001, "simplemcp": 8002,
                   "convertermcp": 8003, "ragmcp": 8004, "memorymcp": 8005}
 
 

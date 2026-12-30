@@ -64,7 +64,7 @@ class TestToolDiscovery(unittest.TestCase):
         td = ToolDiscovery([
             str(PROJECT_ROOT / "tools/memorymcp"),
             str(PROJECT_ROOT / "tools/ragmcp"),
-            str(PROJECT_ROOT / "tools/webmcp"),
+            str(PROJECT_ROOT / "tools/seekmcp"),
             str(PROJECT_ROOT / "tools/simplemcp"),
             str(PROJECT_ROOT / "tools/convertermcp"),
             str(PROJECT_ROOT / "tools/databasemcp"),
@@ -73,7 +73,7 @@ class TestToolDiscovery(unittest.TestCase):
         self.assertEqual(len(tools), 6)
         self.assertEqual(
             set(tools.keys()),
-            {"memorymcp", "ragmcp", "webmcp", "simplemcp", "convertermcp", "databasemcp"}
+            {"memorymcp", "ragmcp", "seekmcp", "simplemcp", "convertermcp", "databasemcp"}
         )
 
 
@@ -378,7 +378,7 @@ class TestPortManagerAllocation(unittest.TestCase):
         return {
             "ranges": {"mcp": [9000, 9099], "mgmt": [9100, 9199], "system": [9200, 9299]},
             "reserved": {"central_management": 9200},
-            "assignments": {"webmcp": 9001, "simplemcp": 9002},
+            "assignments": {"seekmcp": 9001, "simplemcp": 9002},
         }
 
     def test_allocate_from_mcp_range(self):
@@ -493,16 +493,16 @@ class TestSimpleCacheExpiry(unittest.TestCase):
     """Regression: SimpleCache expiry and max size."""
 
     def test_expired_entry_returns_none(self):
-        sys.path.insert(0, str(PROJECT_ROOT / "tools/webmcp"))
-        from webmcp_fastmcp import SimpleCache
+        sys.path.insert(0, str(PROJECT_ROOT / "tools/seekmcp"))
+        from seekmcp_fastmcp import SimpleCache
         cache = SimpleCache(default_ttl=1)
         cache.set("short", "data", ttl=0.01)
         time.sleep(0.02)
         self.assertIsNone(cache.get("short"))
 
     def test_max_size_evicts_oldest(self):
-        sys.path.insert(0, str(PROJECT_ROOT / "tools/webmcp"))
-        from webmcp_fastmcp import SimpleCache
+        sys.path.insert(0, str(PROJECT_ROOT / "tools/seekmcp"))
+        from seekmcp_fastmcp import SimpleCache
         cache = SimpleCache(default_ttl=60)
         cache.MAX_SIZE = 3
         cache.set("a", "1")
@@ -513,8 +513,8 @@ class TestSimpleCacheExpiry(unittest.TestCase):
         self.assertEqual(cache.get("d"), "4")
 
     def test_clear_empties(self):
-        sys.path.insert(0, str(PROJECT_ROOT / "tools/webmcp"))
-        from webmcp_fastmcp import SimpleCache
+        sys.path.insert(0, str(PROJECT_ROOT / "tools/seekmcp"))
+        from seekmcp_fastmcp import SimpleCache
         cache = SimpleCache(default_ttl=60)
         cache.set("a", "1")
         cache.set("b", "2")

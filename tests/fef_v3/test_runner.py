@@ -124,7 +124,7 @@ class FEFTestRunner:
     # Tool configurations
     # Note: Ports confirmed from logs/launcher.log
     TOOLS = {
-        "webmcp": {
+        "seekmcp": {
             "mcp_port": 8001,
             "mgmt_port": 9001,
             "extensions": [
@@ -430,7 +430,7 @@ class FEFTestRunner:
         """
         results = []
         
-        if tool_name == "webmcp":
+        if tool_name == "seekmcp":
             results.append(self.test_extension_execution(tool_name, base_url, "search_stats", {}))
             results.append(self.test_extension_execution(tool_name, base_url, "fetch_stats", {}))
             results.append(self.test_extension_execution(
@@ -772,7 +772,7 @@ def main():
         type=str,
         nargs='+',
         default=None,
-        help="Tools to test: webmcp simplemcp ragmcp convertermcp databasemcp"
+        help="Tools to test: seekmcp simplemcp ragmcp convertermcp databasemcp"
     )
     parser.add_argument(
         "--verbose", "-v",

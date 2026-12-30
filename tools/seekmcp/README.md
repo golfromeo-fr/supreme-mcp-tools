@@ -1,4 +1,4 @@
-# Web MCP Server
+# Seek MCP Server
 
 A powerful MCP (Model Context Protocol) server that provides web search and URL fetch capabilities. Supports both SSE (Server-Sent Events) and Streamable HTTP transports for maximum compatibility.
 
@@ -27,7 +27,7 @@ Notes:
 
 Wiring recipe when a key exists (~30 lines): add `<PROVIDER>_SEARCH_API_KEY` to
 `.env` + `config.json` `environment_variables`; add a tool function in
-`webmcp_fastmcp.py` following the `brave_search_api` pattern; register it in
+`seekmcp_fastmcp.py` following the `brave_search_api` pattern; register it in
 `config.json` `tools` + the mcp-live-tool-test skill expectations; restart launcher.
 Candidate for the same change: remove `brave_search_web`.
 
@@ -68,12 +68,12 @@ The server will start on `http://0.0.0.0:8001` with SSE endpoint at `/sse`
 
 #### Option 1: Using the startup script (recommended)
 ```bash
-start_webmcp.bat
+start_seekmcp.bat
 ```
 
 #### Option 2: Direct Python command
 ```bash
-python webmcp.py
+python seekmcp.py
 ```
 
 ### Streamable HTTP Transport (Recommended)
@@ -82,17 +82,17 @@ The Streamable HTTP server will start on `http://0.0.0.0:8002` with endpoint at 
 
 #### Option 1: Using the startup script (if available)
 ```bash
-start_webmcp_streamable.bat
+start_seekmcp_streamable.bat
 ```
 
 #### Option 2: Direct Python command
 ```bash
-python webmcp_streamable.py
+python seekmcp_streamable.py
 ```
 
 #### Command-line options:
 ```bash
-python webmcp_streamable.py --host 0.0.0.0 --port 8002 --log-level info
+python seekmcp_streamable.py --host 0.0.0.0 --port 8002 --log-level info
 ```
 
 ## VSCode Configuration
@@ -104,7 +104,7 @@ Add this to your VSCode `settings.json`:
 ```json
 {
   "mcpServers": {
-    "webmcp": {
+    "seekmcp": {
       "type": "sse",
       "url": "http://localhost:8001/sse",
       "headers": {
@@ -122,7 +122,7 @@ Add this to your VSCode `settings.json`:
 ```json
 {
   "mcpServers": {
-    "webmcp": {
+    "seekmcp": {
       "type": "streamable-http",
       "url": "http://localhost:8002/mcp",
       "headers": {
@@ -143,7 +143,7 @@ Add this to your VSCode `settings.json`:
 ```json
 {
   "mcpServers": {
-    "webmcp": {
+    "seekmcp": {
       "type": "sse",
       "url": "http://localhost:8001/sse",
       "headers": {
@@ -288,7 +288,7 @@ The server supports streamable HTTP (`/mcp`, default) and SSE (`/sse`, legacy co
 
 1. **Ensure Streamable HTTP version is running**:
    ```bash
-   python webmcp_streamable.py
+   python seekmcp_streamable.py
    ```
    The server will start on `http://0.0.0.0:8002/mcp`
 
@@ -297,7 +297,7 @@ The server supports streamable HTTP (`/mcp`, default) and SSE (`/sse`, legacy co
    ```json
    {
      "mcpServers": {
-       "webmcp": {
+       "seekmcp": {
          "type": "sse",
          "url": "http://localhost:8001/sse"
        }
@@ -309,7 +309,7 @@ The server supports streamable HTTP (`/mcp`, default) and SSE (`/sse`, legacy co
    ```json
    {
      "mcpServers": {
-       "webmcp": {
+       "seekmcp": {
          "type": "streamable-http",
          "url": "http://localhost:8002/mcp",
          "headers": {
@@ -334,7 +334,7 @@ If you need to rollback to SSE:
 
 1. Stop the Streamable HTTP server
 2. Revert your `settings.json` to the SSE configuration
-3. Start the SSE server: `python webmcp.py`
+3. Start the SSE server: `python seekmcp.py`
 4. Restart VSCode
 
 ### Configuration Differences
@@ -349,7 +349,7 @@ If you need to rollback to SSE:
 
 ## Environment Variables
 
-Create a `.env` file in the `webmcp` directory with the following optional API keys:
+Create a `.env` file in the `seekmcp` directory with the following optional API keys:
 
 ```bash
 # Brave Search API key (for brave_search_api tool)
@@ -372,7 +372,7 @@ SERPAPI_API_KEY=your_serpapi_key_here
 
 2. **Port already in use**: Change the port using `--port` argument:
    ```bash
-   python webmcp_streamable.py --port 8003
+   python seekmcp_streamable.py --port 8003
    ```
 
 3. **API key errors**: Verify your `.env` file is in the correct location and contains valid API keys.
@@ -385,7 +385,7 @@ SERPAPI_API_KEY=your_serpapi_key_here
 
 Both servers support log level configuration:
 ```bash
-python webmcp_streamable.py --log-level debug
+python seekmcp_streamable.py --log-level debug
 ```
 
 Log levels: `debug`, `info`, `warning`, `error`
@@ -417,7 +417,7 @@ curl -X POST http://localhost:8002/mcp \
 
 To add a new tool:
 
-1. Add the tool handler method in the `WebMCPStreamableHttp` class
+1. Add the tool handler method in the `SeekMCPStreamableHttp` class
 2. Add the tool definition in `_handle_tools_list()`
 3. Add the tool routing in `_handle_tool_call()`
 4. Follow the pattern of existing tools for proper error handling and response formatting

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-WebMCP Server - FastMCP Implementation
+SeekMCP Server - FastMCP Implementation
 """
 import sys
 import os
@@ -13,7 +13,7 @@ from typing import Any
 from urllib.parse import urlencode, urlparse
 import httpx
 
-TOOL_NAME = "webmcp"
+TOOL_NAME = "seekmcp"
 
 try:
     from launcher.launcher_config import load_ports_config
@@ -41,7 +41,7 @@ except ImportError as e:
     FEF_V3_AVAILABLE = False
     logger.warning(f"FEF V3 not available: {e}")
 
-webmcp_metrics = {
+seekmcp_metrics = {
     "search_count": 0,
     "fetch_count": 0,
     "search_errors": 0,
@@ -55,20 +55,20 @@ webmcp_metrics = {
 }
 
 def get_search_stats(params: dict[str, Any]) -> dict[str, Any]:
-    avg_search_time = webmcp_metrics["total_search_time_ms"] / webmcp_metrics["search_count"] if webmcp_metrics["search_count"] > 0 else 0.0
-    return {"total_searches": webmcp_metrics["search_count"], "search_errors": webmcp_metrics["search_errors"], "avg_search_time_ms": round(avg_search_time, 2)}
+    avg_search_time = seekmcp_metrics["total_search_time_ms"] / seekmcp_metrics["search_count"] if seekmcp_metrics["search_count"] > 0 else 0.0
+    return {"total_searches": seekmcp_metrics["search_count"], "search_errors": seekmcp_metrics["search_errors"], "avg_search_time_ms": round(avg_search_time, 2)}
 
 def get_fetch_stats(params: dict[str, Any]) -> dict[str, Any]:
-    avg_fetch_time = webmcp_metrics["total_fetch_time_ms"] / webmcp_metrics["fetch_count"] if webmcp_metrics["fetch_count"] > 0 else 0.0
-    return {"total_fetches": webmcp_metrics["fetch_count"], "fetch_errors": webmcp_metrics["fetch_errors"], "avg_fetch_time_ms": round(avg_fetch_time, 2)}
+    avg_fetch_time = seekmcp_metrics["total_fetch_time_ms"] / seekmcp_metrics["fetch_count"] if seekmcp_metrics["fetch_count"] > 0 else 0.0
+    return {"total_fetches": seekmcp_metrics["fetch_count"], "fetch_errors": seekmcp_metrics["fetch_errors"], "avg_fetch_time_ms": round(avg_fetch_time, 2)}
 
 def get_search_history(params: dict[str, Any]) -> dict[str, Any]:
     limit = params.get("limit", 10)
-    return {"recent_searches": webmcp_metrics.get("recent_searches", [])[-limit:], "total": len(webmcp_metrics.get("recent_searches", []))}
+    return {"recent_searches": seekmcp_metrics.get("recent_searches", [])[-limit:], "total": len(seekmcp_metrics.get("recent_searches", []))}
 
 def get_fetch_cache_hits(params: dict[str, Any]) -> dict[str, Any]:
-    cache_hits = webmcp_metrics.get("cache_hits", 0)
-    cache_misses = webmcp_metrics.get("cache_misses", 0)
+    cache_hits = seekmcp_metrics.get("cache_hits", 0)
+    cache_misses = seekmcp_metrics.get("cache_misses", 0)
     total = cache_hits + cache_misses
     hit_ratio = cache_hits / total if total > 0 else 0.0
     return {"cache_hits": cache_hits, "cache_misses": cache_misses, "hit_ratio": round(hit_ratio, 3)}
@@ -147,7 +147,7 @@ class SimpleCache(TTLCache):
     All cache logic lives once in tools/shared/cache.py:TTLCache — locking
     (a single threading.RLock(), every method running under "with self.lock:"),
     true-LRU eviction, TTL expiry and size bounds.  This subclass only pins
-    the webmcp size bound; MAX_SIZE is honored dynamically by the core, so
+    the seekmcp size bound; MAX_SIZE is honored dynamically by the core, so
     instance-level overrides resize the cache after construction.
     """
 
@@ -297,12 +297,12 @@ async def brave_search_web(query: str, count: int = 10, timeout: float = 30.0, l
             logger.info(f"Enhanced Brave search completed for query: {query}")
 
             elapsed_ms = (time.perf_counter() - start_time) * 1000
-            webmcp_metrics["search_count"] += 1
-            webmcp_metrics["total_search_time_ms"] += elapsed_ms
-            if webmcp_metrics["min_search_time_ms"] is None or elapsed_ms < webmcp_metrics["min_search_time_ms"]:
-                webmcp_metrics["min_search_time_ms"] = elapsed_ms
-            if elapsed_ms > webmcp_metrics["max_search_time_ms"]:
-                webmcp_metrics["max_search_time_ms"] = elapsed_ms
+            seekmcp_metrics["search_count"] += 1
+            seekmcp_metrics["total_search_time_ms"] += elapsed_ms
+            if seekmcp_metrics["min_search_time_ms"] is None or elapsed_ms < seekmcp_metrics["min_search_time_ms"]:
+                seekmcp_metrics["min_search_time_ms"] = elapsed_ms
+            if elapsed_ms > seekmcp_metrics["max_search_time_ms"]:
+                seekmcp_metrics["max_search_time_ms"] = elapsed_ms
             if fef_manager is not None:
                 fef_manager.metrics.record_request(
                     endpoint="tools/call", tool_name="brave_search_web",
@@ -315,7 +315,7 @@ async def brave_search_web(query: str, count: int = 10, timeout: float = 30.0, l
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="brave_search_web",
@@ -328,7 +328,7 @@ async def brave_search_web(query: str, count: int = 10, timeout: float = 30.0, l
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="brave_search_web",
@@ -341,7 +341,7 @@ async def brave_search_web(query: str, count: int = 10, timeout: float = 30.0, l
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="brave_search_web",
@@ -362,8 +362,8 @@ async def brave_search_api(query: str, count: int = 10, timeout: float = 30.0, l
 
     if not BRAVE_SEARCH_API_KEY:
         logger.warning("brave_search_api called but BRAVE_SEARCH_API_KEY is not set in .env")
-        webmcp_metrics["search_errors"] += 1
-        webmcp_metrics["search_count"] += 1
+        seekmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_count"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="brave_search_api",
@@ -409,12 +409,12 @@ async def brave_search_api(query: str, count: int = 10, timeout: float = 30.0, l
                 logger.info(f"Brave Search API completed for query: {query} (llm_mode)")
 
                 elapsed_ms = (time.perf_counter() - start_time) * 1000
-                webmcp_metrics["search_count"] += 1
-                webmcp_metrics["total_search_time_ms"] += elapsed_ms
-                if webmcp_metrics["min_search_time_ms"] is None or elapsed_ms < webmcp_metrics["min_search_time_ms"]:
-                    webmcp_metrics["min_search_time_ms"] = elapsed_ms
-                if elapsed_ms > webmcp_metrics["max_search_time_ms"]:
-                    webmcp_metrics["max_search_time_ms"] = elapsed_ms
+                seekmcp_metrics["search_count"] += 1
+                seekmcp_metrics["total_search_time_ms"] += elapsed_ms
+                if seekmcp_metrics["min_search_time_ms"] is None or elapsed_ms < seekmcp_metrics["min_search_time_ms"]:
+                    seekmcp_metrics["min_search_time_ms"] = elapsed_ms
+                if elapsed_ms > seekmcp_metrics["max_search_time_ms"]:
+                    seekmcp_metrics["max_search_time_ms"] = elapsed_ms
                 if fef_manager is not None:
                     fef_manager.metrics.record_request(
                         endpoint="tools/call", tool_name="brave_search_api",
@@ -453,12 +453,12 @@ async def brave_search_api(query: str, count: int = 10, timeout: float = 30.0, l
             logger.info(f"Brave Search API completed for query: {query} (method: {'POST' if use_post else 'GET'})")
 
             elapsed_ms = (time.perf_counter() - start_time) * 1000
-            webmcp_metrics["search_count"] += 1
-            webmcp_metrics["total_search_time_ms"] += elapsed_ms
-            if webmcp_metrics["min_search_time_ms"] is None or elapsed_ms < webmcp_metrics["min_search_time_ms"]:
-                webmcp_metrics["min_search_time_ms"] = elapsed_ms
-            if elapsed_ms > webmcp_metrics["max_search_time_ms"]:
-                webmcp_metrics["max_search_time_ms"] = elapsed_ms
+            seekmcp_metrics["search_count"] += 1
+            seekmcp_metrics["total_search_time_ms"] += elapsed_ms
+            if seekmcp_metrics["min_search_time_ms"] is None or elapsed_ms < seekmcp_metrics["min_search_time_ms"]:
+                seekmcp_metrics["min_search_time_ms"] = elapsed_ms
+            if elapsed_ms > seekmcp_metrics["max_search_time_ms"]:
+                seekmcp_metrics["max_search_time_ms"] = elapsed_ms
             if fef_manager is not None:
                 fef_manager.metrics.record_request(
                     endpoint="tools/call", tool_name="brave_search_api",
@@ -471,7 +471,7 @@ async def brave_search_api(query: str, count: int = 10, timeout: float = 30.0, l
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="brave_search_api",
@@ -484,7 +484,7 @@ async def brave_search_api(query: str, count: int = 10, timeout: float = 30.0, l
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="brave_search_api",
@@ -497,7 +497,7 @@ async def brave_search_api(query: str, count: int = 10, timeout: float = 30.0, l
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="brave_search_api",
@@ -517,8 +517,8 @@ async def google_search_api(query: str, engine: str = "google", google_domain: s
 
     if not SERPAPI_API_KEY:
         logger.warning("google_search_api called but SERPAPI_API_KEY is not set in .env")
-        webmcp_metrics["search_errors"] += 1
-        webmcp_metrics["search_count"] += 1
+        seekmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_count"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="google_search_api",
@@ -567,12 +567,12 @@ async def google_search_api(query: str, engine: str = "google", google_domain: s
             logger.info(f"Google Search API (SerpAPI) completed for query: {query} (llm_mode)")
 
             elapsed_ms = (time.perf_counter() - start_time) * 1000
-            webmcp_metrics["search_count"] += 1
-            webmcp_metrics["total_search_time_ms"] += elapsed_ms
-            if webmcp_metrics["min_search_time_ms"] is None or elapsed_ms < webmcp_metrics["min_search_time_ms"]:
-                webmcp_metrics["min_search_time_ms"] = elapsed_ms
-            if elapsed_ms > webmcp_metrics["max_search_time_ms"]:
-                webmcp_metrics["max_search_time_ms"] = elapsed_ms
+            seekmcp_metrics["search_count"] += 1
+            seekmcp_metrics["total_search_time_ms"] += elapsed_ms
+            if seekmcp_metrics["min_search_time_ms"] is None or elapsed_ms < seekmcp_metrics["min_search_time_ms"]:
+                seekmcp_metrics["min_search_time_ms"] = elapsed_ms
+            if elapsed_ms > seekmcp_metrics["max_search_time_ms"]:
+                seekmcp_metrics["max_search_time_ms"] = elapsed_ms
             if fef_manager is not None:
                 fef_manager.metrics.record_request(
                     endpoint="tools/call", tool_name="google_search_api",
@@ -609,7 +609,7 @@ async def google_search_api(query: str, engine: str = "google", google_domain: s
             logger.error(f"SerpAPI error: {error_info}")
 
             elapsed_ms = (time.perf_counter() - start_time) * 1000
-            webmcp_metrics["search_errors"] += 1
+            seekmcp_metrics["search_errors"] += 1
             if fef_manager is not None:
                 fef_manager.metrics.record_request(
                     endpoint="tools/call", tool_name="google_search_api",
@@ -671,12 +671,12 @@ async def google_search_api(query: str, engine: str = "google", google_domain: s
         logger.info(f"Google Search API (SerpAPI) completed for query: {query}")
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["search_count"] += 1
-        webmcp_metrics["total_search_time_ms"] += elapsed_ms
-        if webmcp_metrics["min_search_time_ms"] is None or elapsed_ms < webmcp_metrics["min_search_time_ms"]:
-            webmcp_metrics["min_search_time_ms"] = elapsed_ms
-        if elapsed_ms > webmcp_metrics["max_search_time_ms"]:
-            webmcp_metrics["max_search_time_ms"] = elapsed_ms
+        seekmcp_metrics["search_count"] += 1
+        seekmcp_metrics["total_search_time_ms"] += elapsed_ms
+        if seekmcp_metrics["min_search_time_ms"] is None or elapsed_ms < seekmcp_metrics["min_search_time_ms"]:
+            seekmcp_metrics["min_search_time_ms"] = elapsed_ms
+        if elapsed_ms > seekmcp_metrics["max_search_time_ms"]:
+            seekmcp_metrics["max_search_time_ms"] = elapsed_ms
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="google_search_api",
@@ -689,7 +689,7 @@ async def google_search_api(query: str, engine: str = "google", google_domain: s
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["search_errors"] += 1
+        seekmcp_metrics["search_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="google_search_api",
@@ -733,7 +733,7 @@ async def post_url(url: str, data: str | None = None, headers: dict | None = Non
             response.raise_for_status()
             body = await _read_bounded(response, _MAX_RESPONSE_BYTES)
             if body is None:
-                webmcp_metrics["fetch_errors"] += 1
+                seekmcp_metrics["fetch_errors"] += 1
                 return (f"Error: Response size exceeds maximum allowed size "
                         f"({_MAX_RESPONSE_BYTES:,} bytes).")
             logger.info(f"Successfully posted to URL: {url}")
@@ -743,12 +743,12 @@ async def post_url(url: str, data: str | None = None, headers: dict | None = Non
             metadata = '\n'.join(metadata_lines) + '\n\n'
 
             elapsed_ms = (time.perf_counter() - start_time) * 1000
-            webmcp_metrics["fetch_count"] += 1
-            webmcp_metrics["total_fetch_time_ms"] += elapsed_ms
-            if elapsed_ms < webmcp_metrics["min_fetch_time_ms"]:
-                webmcp_metrics["min_fetch_time_ms"] = elapsed_ms
-            if elapsed_ms > webmcp_metrics["max_fetch_time_ms"]:
-                webmcp_metrics["max_fetch_time_ms"] = elapsed_ms
+            seekmcp_metrics["fetch_count"] += 1
+            seekmcp_metrics["total_fetch_time_ms"] += elapsed_ms
+            if elapsed_ms < seekmcp_metrics["min_fetch_time_ms"]:
+                seekmcp_metrics["min_fetch_time_ms"] = elapsed_ms
+            if elapsed_ms > seekmcp_metrics["max_fetch_time_ms"]:
+                seekmcp_metrics["max_fetch_time_ms"] = elapsed_ms
             if fef_manager is not None:
                 fef_manager.metrics.record_request(
                     endpoint="tools/call", tool_name="post_url",
@@ -757,14 +757,14 @@ async def post_url(url: str, data: str | None = None, headers: dict | None = Non
 
             return metadata + _decode(body, response)
     except _InternalURLError:
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         return "Error: Redirected to internal URL"
     except httpx.HTTPError as e:
         error_msg = f"HTTP error occurred while posting to URL {url}: {str(e)}"
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="post_url",
@@ -777,7 +777,7 @@ async def post_url(url: str, data: str | None = None, headers: dict | None = Non
         logger.error(error_msg)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="post_url",
@@ -795,7 +795,7 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
         return "Error: 'url' parameter is required"
 
     if _is_internal_url(url):
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         return "Error: Internal URLs are not allowed for security reasons"
 
     if timeout < 1 or timeout > 300:
@@ -811,15 +811,15 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
         cached_content = _cache.get(cache_key)
         if cached_content is not None:
             logger.info(f"Cache hit for URL: {url}")
-            webmcp_metrics["cache_hits"] = webmcp_metrics.get("cache_hits", 0) + 1
+            seekmcp_metrics["cache_hits"] = seekmcp_metrics.get("cache_hits", 0) + 1
 
             elapsed_ms = 0.0  # Cache hit, no actual fetch time
-            webmcp_metrics["fetch_count"] += 1
-            webmcp_metrics["total_fetch_time_ms"] += elapsed_ms
-            if elapsed_ms < webmcp_metrics["min_fetch_time_ms"]:
-                webmcp_metrics["min_fetch_time_ms"] = elapsed_ms
-            if elapsed_ms > webmcp_metrics["max_fetch_time_ms"]:
-                webmcp_metrics["max_fetch_time_ms"] = elapsed_ms
+            seekmcp_metrics["fetch_count"] += 1
+            seekmcp_metrics["total_fetch_time_ms"] += elapsed_ms
+            if elapsed_ms < seekmcp_metrics["min_fetch_time_ms"]:
+                seekmcp_metrics["min_fetch_time_ms"] = elapsed_ms
+            if elapsed_ms > seekmcp_metrics["max_fetch_time_ms"]:
+                seekmcp_metrics["max_fetch_time_ms"] = elapsed_ms
             if fef_manager is not None:
                 fef_manager.metrics.record_request(
                     endpoint="tools/call", tool_name="fetch_url",
@@ -828,7 +828,7 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
 
             return f"## Web Reader Results (Cached)\n- URL: {url}\n- Timestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}\n- Format: {format}\n\n{cached_content}"
         else:
-            webmcp_metrics["cache_misses"] = webmcp_metrics.get("cache_misses", 0) + 1
+            seekmcp_metrics["cache_misses"] = seekmcp_metrics.get("cache_misses", 0) + 1
 
     # No manual Accept-Encoding anywhere: httpx advertises only codecs it can
     # decode (gzip/deflate, plus br/zstd when those packages are installed).
@@ -865,7 +865,7 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
             response = await client.send(client.build_request("GET", url), stream=True)
             if _is_internal_url(str(response.url)):
                 await response.aclose()
-                webmcp_metrics["fetch_errors"] += 1
+                seekmcp_metrics["fetch_errors"] += 1
                 return "Error: Redirected to internal URL"
             if response.status_code >= 400:
                 await response.aclose()
@@ -877,7 +877,7 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
             if body is None:
                 logger.warning(f"Content size exceeds limit {max_size} for URL: {url}")
                 elapsed_ms = (time.perf_counter() - start_time) * 1000
-                webmcp_metrics["fetch_errors"] += 1
+                seekmcp_metrics["fetch_errors"] += 1
                 if fef_manager is not None:
                     fef_manager.metrics.record_request(
                         endpoint="tools/call", tool_name="fetch_url",
@@ -937,12 +937,12 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
             logger.info(f"Successfully fetched and processed URL: {url} ({content_size:,} bytes)")
 
             elapsed_ms = (time.perf_counter() - start_time) * 1000
-            webmcp_metrics["fetch_count"] += 1
-            webmcp_metrics["total_fetch_time_ms"] += elapsed_ms
-            if elapsed_ms < webmcp_metrics["min_fetch_time_ms"]:
-                webmcp_metrics["min_fetch_time_ms"] = elapsed_ms
-            if elapsed_ms > webmcp_metrics["max_fetch_time_ms"]:
-                webmcp_metrics["max_fetch_time_ms"] = elapsed_ms
+            seekmcp_metrics["fetch_count"] += 1
+            seekmcp_metrics["total_fetch_time_ms"] += elapsed_ms
+            if elapsed_ms < seekmcp_metrics["min_fetch_time_ms"]:
+                seekmcp_metrics["min_fetch_time_ms"] = elapsed_ms
+            if elapsed_ms > seekmcp_metrics["max_fetch_time_ms"]:
+                seekmcp_metrics["max_fetch_time_ms"] = elapsed_ms
             if fef_manager is not None:
                 fef_manager.metrics.record_request(
                     endpoint="tools/call", tool_name="fetch_url",
@@ -951,14 +951,14 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
 
             return formatted_content
     except _InternalURLError:
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         return "Error: Redirected to internal URL"
     except httpx.TimeoutException:
         error_msg = f"Request timed out after {timeout} seconds"
         logger.error(f"Timeout error for URL {url}: {error_msg}")
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="fetch_url",
@@ -971,7 +971,7 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
         logger.error(f"HTTP error for URL {url}: {error_msg}")
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="fetch_url",
@@ -984,7 +984,7 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
         logger.error(f"Network error for URL {url}: {error_msg}")
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="fetch_url",
@@ -997,7 +997,7 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
         logger.error(f"Value error for URL {url}: {error_msg}")
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="fetch_url",
@@ -1010,7 +1010,7 @@ async def fetch_url(url: str, timeout: float = 30.0, max_length: int = 50000, st
         logger.error(f"Unexpected error for URL {url}: {error_msg}", exc_info=True)
 
         elapsed_ms = (time.perf_counter() - start_time) * 1000
-        webmcp_metrics["fetch_errors"] += 1
+        seekmcp_metrics["fetch_errors"] += 1
         if fef_manager is not None:
             fef_manager.metrics.record_request(
                 endpoint="tools/call", tool_name="fetch_url",

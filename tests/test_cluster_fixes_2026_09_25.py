@@ -171,11 +171,11 @@ def test_mirror_failure_warns_in_db_mode(db_backend, monkeypatch, caplog):
     monkeypatch.setattr(state_docs, "save_doc_cas", lambda *a, **k: False)
     with caplog.at_level(logging.WARNING, logger="tools.shared.cluster"):
         assert cluster.mirror_env("MY_VAR", "v") is False
-        assert cluster.mirror_auth("webmcp", "k") is False
+        assert cluster.mirror_auth("seekmcp", "k") is False
     msgs = [r.getMessage() for r in caplog.records
             if r.levelno == logging.WARNING]
     assert any("env_overrides" in m and "MY_VAR" in m for m in msgs)
-    assert any("auth_overrides" in m and "webmcp" in m for m in msgs)
+    assert any("auth_overrides" in m and "seekmcp" in m for m in msgs)
 
 
 def test_mirror_silent_in_json_mode(monkeypatch, caplog):
@@ -436,8 +436,8 @@ def test_merge_discovered_tools_is_union():
     # masked_fn (hidden from live discovery) survives; new tools are added
     assert merged["tools"]["simplemcp"] == ["double", "masked_fn", "new"]
     # missing "tools" key is created
-    merged = merge_discovered_tools({}, {"webmcp": ["b", "a"]})
-    assert merged["tools"]["webmcp"] == ["a", "b"]
+    merged = merge_discovered_tools({}, {"seekmcp": ["b", "a"]})
+    assert merged["tools"]["seekmcp"] == ["a", "b"]
 
 
 def test_ui_discovery_uses_union_and_host_override():
