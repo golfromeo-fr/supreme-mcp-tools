@@ -190,6 +190,10 @@ A bare top-level `"api_key"` is invisible to the auth system. `tools/<name>/conf
 
 `tools/*/config.json` is **gitignored runtime state** (untracked 2026-10-17 — it carries the real key; the six historical values are public in git history, rotation declined by user decision). The committed template is `tools/<name>/config.example.json` (placeholder `CHANGE-ME-<name>-api-key`); the launcher bootstraps `config.json` from it on first boot (`tool_discovery._bootstrap_config`, loud warning, never overwrites), and `<NAME>_API_KEY` / `MCP_API_KEY` env vars still beat the file. Never `git add -f` a real `config.json`; guard test: `tests/test_tool_config_examples.py`.
 
+### Tool rename (machine-local state)
+
+After `git mv tools/<old> tools/<new>`, renaming `<new>_fastmcp.py`, and rewriting the tracked references, run `python3 scripts/rename_tool.py OLD NEW` once on every machine that holds gitignored local state (rewrites `tools_config.json`, `users.json`, `<OLD>.json` state, `utcp-client.*`, repo `.env`; reports — never edits — harness configs, stale `tools/OLD/`, bundles). Not wired into startlauncher — renames are one-time events. Details: `scripts/README.md`.
+
 ### FastMCP tool registration
 
 Tools register via `@mcp.tool()` decorators at import time. Submodules register their tools as a side effect of being imported. The entry point (`<name>_fastmcp.py`) imports submodules, then calls `get_transport_app(mcp)`.

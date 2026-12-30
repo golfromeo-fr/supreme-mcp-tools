@@ -101,6 +101,30 @@ unparseable existing config → abort with `--force` escape hatch); launcher
 restart uses narrowed pkill patterns (`python -m launcher`, `launchmcp\.py`),
 then a bounded 8200 `/health` wait; written config chmod 600.
 
+## rename_tool.py
+
+Machine-local state migration after a tool rename: `python3 scripts/rename_tool.py OLD NEW [--dry-run]`.
+
+Run once, by hand, right after a rename lands in the tree — it is NOT wired
+into startlauncher (renames are one-time events). It rewrites the gitignored
+state keyed by the old tool name:
+
+- `~/.config/supreme-mcp-tools/tools_config.json` — `disabled_tools` + `tools` keys (list values merge on collision)
+- `~/.config/supreme-mcp-tools/users.json` — per-user `servers` + `masked_functions` keys
+- `~/.config/supreme-mcp-tools/<OLD>.json` — per-tool extension state (renamed; mutations merged if the target exists)
+- `~/.config/supreme-mcp-tools/utcp-client.json` / `.env` — manual name + `${UTCP_<OLD>_API_KEY}` / UTCP variable names
+- `<repo>/.env` — `<OLD>_API_KEY` → `<NEW>_API_KEY`, UTCP variables, `STARTLAUNCHER_TOOLS` / `OPENCODE_MCP_TOOLS` tokens
+
+Report-only (never edited — owned by other apps): client configs still naming
+OLD (ZCode, opencode, kilo, Copilot, VS Code, …), a stale `tools/OLD/`
+leftover, and `my-bundles/` snapshots. Timestamped `.bak-<YYYYMMDD-HHMMSS>`
+backups go next to every edited file; `--dry-run` prints the plan and writes
+nothing; a second run is a no-op.
+
+Rename checklist (the parts git does NOT cover): run `rename_tool.py` on every
+machine holding local state; relabel the harness configs it reports; decide
+about old bundles; restart `./startlauncher` and the client sessions.
+
 ## Root wrappers (tracked convenience shims)
 
 `./startlauncher` → `scripts/startlauncher.sh`, `./startui` →
